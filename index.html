@@ -488,7 +488,7 @@ const ico=k=>'<svg viewBox="0 0 24 24">'+ICO[k]+'</svg>';
 const MODULOS=[
  {id:'painel',nome:'Painel de gestão',ic:'painel',sub:'O que a secretária precisa fazer e como está a agenda'},
  {id:'financeiro',nome:'Gestão financeira',ic:'financeiro',sub:'Faturamento, recebimentos e valores a receber'},
- {id:'agenda',nome:'Agenda',ic:'agenda',sub:'Horários de 15 minutos, consultas e encaixes'},
+ {id:'agenda',nome:'Agenda',ic:'agenda',sub:'Horários, consultas e encaixes'},
  {id:'prontuario',nome:'Prontuário',ic:'prontuario',sub:'Atendimentos do dia e histórico clínico dos pacientes'},
  {id:'pacientes',nome:'Pacientes',ic:'pacientes',sub:'Cadastro das crianças e dos responsáveis'},
  {id:'horarios',nome:'Horários',ic:'horarios',sub:'Abrir e fechar horários e encaixes'},
@@ -677,8 +677,10 @@ const fimDeSemana=s=>{const w=parse(s).getDay();return w===0||w===6};
 const diaUtil=s=>!fimDeSemana(s)&&!feriado(s);
 function diaUtilAnterior(s){let d=addDays(s,-1);while(!diaUtil(d))d=addDays(d,-1);return d}
 function diaUtilSeguinte(s){let d=addDays(s,1);while(!diaUtil(d))d=addDays(d,1);return d}
-function horizonte(){const r=[];for(let m=minutos(HORIZ_INI);m<minutos(HORIZ_FIM);m+=15)r.push(hhmm(m));return r}
-const HORAS=horizonte();
+const DURACOES=[10,15,20,30,40,60];
+function passo(cfg){const c=cfg||(typeof S!=='undefined'&&S&&S.config)||{};return DURACOES.includes(+c.duracao)?+c.duracao:15}
+function horizonte(cfg){const r=[],p=passo(cfg);for(let m=minutos(HORIZ_INI);m<minutos(HORIZ_FIM);m+=p)r.push(hhmm(m));return r}
+let HORAS=horizonte();
 function expDia(d,cfg){const c=cfg||S.config;return c.exp[parse(d).getDay()]||null}
 function dentroPadrao(d,h,cfg){const c=cfg||S.config;const e=expDia(d,c);if(!e)return false;if(feriadoCfg(d,c))return false;const m=minutos(h);return m>=minutos(e[0])&&m<minutos(e[1])}
 function feriadoCfg(d,c){if(c===S.config)return feriado(d);const old=S.config;S.config=c;const r=feriado(d);S.config=old;return r}
@@ -971,13 +973,14 @@ function listaAssist(g,max){
 /* ---------- Interface: estrutura ---------- */
 function render(){
  if(!pode(UI.view)){const f=MODULOS.find(m=>pode(m.id));UI.view=f?f.id:'agenda'}
+ HORAS=horizonte();
  verificar();
  $('#app').classList.toggle('recolhido',UI.recolhido);
  const m=MODULOS.find(x=>x.id===UI.view);$('#titulo').textContent=m.nome;$('#subtitulo').textContent=m.sub;
  const u=usuario();$('#quem').innerHTML=`<div><b>${esc(u.nome)}</b><span>${PERFIS_NOME[u.perfil]}</span></div><span class="avatar" title="${esc(u.nome)} · ${PERFIS_NOME[u.perfil]}">${esc(u.nome.replace(/^Dra?\.\s*/,'').replace(/[^\p{L} ]/gu,'').split(' ').filter(Boolean).map(x=>x[0]).slice(0,2).join('').toUpperCase())}</span>${typeof ONLINE!=='undefined'&&ONLINE&&SESSAO?'<button class="btn" style="padding:5px 10px;font-size:12px" onclick="sair()">Sair</button>':''}`;
  $('#banner').innerHTML=(typeof ONLINE!=='undefined'&&ONLINE&&NV.vazia)?(MEMBRO&&MEMBRO.perfil==='admin'?'<b>A base online ainda está vazia.</b> '+(S.exemplo?'Este navegador está com a base de exemplo: carregue a base real (Usuários e acessos › Restaurar de um arquivo, ou a carga do AIO) e depois clique em <b>Enviar base para a nuvem</b>.':'<button class="btn pri" onclick="enviarBaseNuvem()">Enviar base deste navegador para a nuvem</button>'):'<b>A base online ainda está vazia.</b> O Estevão vai carregar os dados em breve. Por enquanto você vê a base de exemplo.'):S.exemplo?'<b>Protótipo v4 com dados fictícios.</b> Nenhuma mensagem é enviada a números reais. Os dados ficam só neste navegador até a ligação com o portal. <b>Não cadastre pacientes reais nesta versão.</b>':(typeof ONLINE!=='undefined'&&ONLINE)?'':'<b>Base carregada.</b> Arquivo aberto direto do computador: os dados ficam só neste navegador.';
  $('#banner').style.display=$('#banner').innerHTML?'':'none';
- $('#ptexto').innerHTML=(S.exemplo?'Protótipo v4 · <b>dados fictícios de exemplo</b> · ':'')+'Desenvolvido por AAX Consultores';
+ $('#ptexto').innerHTML=(S.exemplo?'Protótipo v4 · <b>dados fictícios de exemplo</b> · ':'')+'Desenvolvido por AAX Consultores · Direitos reservados';
  renderNav();renderFiltros();renderView();renderRodape();salvar();avisarChegadas();
 }
 function renderNav(){
@@ -992,7 +995,7 @@ function badge(id){
 }
 function renderRodape(){
  const c=S.whats.conectado;
- $('#rodape').innerHTML=`<span><b>Desenvolvido por AAX Consultores</b></span>
+ $('#rodape').innerHTML=`<span><b>Desenvolvido por AAX Consultores · Direitos reservados</b></span>
  <span><span class="dot" style="background:${S.exemplo?'var(--warn)':'var(--ok)'}"></span>${S.exemplo?'Base de exemplo v4 (fictícia) · criada em '+fmtDH(S.criadoEm):(S.carga&&S.carga.em?'Carga inicial em '+fmtDH(S.carga.em):'Base real')}</span>
  <span><span class="dot" style="background:var(--ok)"></span>Salva neste navegador às ${S.salvoEm?fmtDH(S.salvoEm):'—'}</span>
  ${typeof ONLINE!=='undefined'&&ONLINE&&SESSAO?`<span><span class="dot" style="background:${NV.erro?'var(--bad)':NV.vazia?'var(--warn)':'var(--ok)'}"></span>${NV.prog?esc(NV.prog):NV.erro?'Base online: sem conexão, as alterações sobem quando voltar ('+esc(NV.erro.slice(0,60))+')':NV.vazia?'Base online vazia':'Base online sincronizada às '+(NV.okEm?fmtDH(NV.okEm).slice(6):'—')}</span>`:''}
@@ -1454,7 +1457,7 @@ function drawAg(){
  <div class="fg3">
   <div class="campo"><label>Data <span class="ob">*</span></label><input type="date" value="${f.data}" min="${hoje()}" onchange="agSet('data',this.value)"><div class="dica">${DIAS[parse(f.data).getDay()]}${fer?' · feriado':''}</div></div>
   <div class="campo"><label>Vaga <span class="ob">*</span></label><select onchange="agSet('vaga',this.value)">${opt('normal','Horário normal',f.vaga)}${opt('encaixe','Encaixe',f.vaga)}</select></div>
-  <div class="campo"><label>Horário <span class="ob">*</span></label><select onchange="AGF.hora=this.value">${hs.length?hs.map(h=>opt(h,h,f.hora)).join(''):'<option value="">Sem horário livre</option>'}</select><div class="dica">${hs.length} livre(s) · 15 minutos cada${!hs.length&&edita('horarios')?' · abra horários em Horários':''}</div></div>
+  <div class="campo"><label>Horário <span class="ob">*</span></label><select onchange="AGF.hora=this.value">${hs.length?hs.map(h=>opt(h,h,f.hora)).join(''):'<option value="">Sem horário livre</option>'}</select><div class="dica">${hs.length} livre(s) · ${passo()} minutos cada${!hs.length&&edita('horarios')?' · abra horários em Horários':''}</div></div>
  </div>
  <div class="sec">Paciente</div>
  <div class="fg">
@@ -2140,7 +2143,7 @@ function vHorarios(v){
   ${HORAS.map(h=>linhaHorario(d,h,ed)).join('')}</div>
  </div>
  <div class="card"><h3>Regras dos horários</h3><ul class="regras">
-  <li>Cada horário dura <b>15 minutos</b> e recebe <b>1 paciente</b>.</li>
+  <li>Cada horário dura <b>${passo()} minutos</b> e recebe <b>1 paciente</b>.</li>
   <li>Padrão: ${[1,2,3,4,5,6,0].map(w=>S.config.exp[w]?`<b>${DIASC[w]}</b> ${S.config.exp[w][0]}–${S.config.exp[w][1]}`:'').filter(Boolean).join(' · ')}. Os demais horários ficam fechados.</li>
   <li><b>Sábados, domingos e feriados</b> ficam fechados por padrão.</li>
   <li><b>A médica e a secretária</b> podem abrir ou fechar qualquer horário entre ${HORIZ_INI} e ${HORIZ_FIM}.</li>
@@ -2334,7 +2337,7 @@ function addItem(col){const n=$('#nv-nome').value.trim();if(!n)return toast('Dig
 function cConv(c){listaSimples(c,'Convênios aceitos',S.convenios,'convenios')}
 function cTipos(c){listaSimples(c,'Tipos de consulta',S.tipos,'tipos');c.insertAdjacentHTML('beforeend','<p class="fraco mt">Valor zero só é permitido para Retorno e Retorno Checagem Peso.</p>')}
 function cFormas(c){listaSimples(c,'Formas de pagamento',S.formas,'formas')}
-function cRegras(c){const ed=edita('cadastros'),g=S.config,dis=ed?'':'disabled';const hs=[];for(let m=minutos(HORIZ_INI);m<=minutos(HORIZ_FIM);m+=15)hs.push(hhmm(m));
+function cRegras(c){const ed=edita('cadastros'),g=S.config,dis=ed?'':'disabled';const hs=[];for(let m=minutos(HORIZ_INI);m<=minutos(HORIZ_FIM);m+=5)hs.push(hhmm(m));
  const y=new Date().getFullYear();
  c.innerHTML=`<div class="g2"><div class="card"><h3>Expediente padrão</h3>
   <div class="tw"><table class="tbl"><thead><tr><th>Dia</th><th>Aberto</th><th>Início</th><th>Fim</th></tr></thead><tbody>
@@ -2343,7 +2346,7 @@ function cRegras(c){const ed=edita('cadastros'),g=S.config,dis=ed?'':'disabled';
    <td>${e?`<select ${dis} onchange="mudarExp(${w},['${e[0]}',this.value])">${hs.map(h=>opt(h,h,e[1])).join('')}</select>`:''}</td></tr>`}).join('')}
   </tbody></table></div>
   <div class="fg mt">
-   <div class="campo"><label>Duração de cada horário</label><input disabled value="15 minutos"></div>
+   <div class="campo"><label>Duração de cada horário</label><select ${dis} onchange="mudarDuracao(this.value)">${DURACOES.map(x=>opt(x,x+" minutos",passo())).join("")}</select><div class="dica">Início e fim do expediente precisam cair na grade (a partir das ${HORIZ_INI}).</div></div>
    <div class="campo"><label>Antecedência mínima para fechar</label><input disabled value="${g.antecedencia} horas"><div class="dica">Regra fixa do consultório.</div></div>
    <div class="campo"><label>Encaixe por padrão</label><select ${dis} onchange="setCfg('encaixePadrao',this.value)">${opt('fechado','Fechado',g.encaixePadrao)}${opt('liberado','Liberado',g.encaixePadrao)}</select></div>
    <div class="campo"><label>Horário da rotina diária de envios</label><input ${dis} type="time" value="${g.rotina}" onchange="setCfg('rotina',this.value)"></div>
@@ -2365,6 +2368,15 @@ function aplicarCfg(mut,okMsg){
  const vai=()=>{S.config=novo;afet.forEach(a=>marcarResolver(a,'Expediente padrão alterado.'));render();toast(okMsg+txtResolver(afet.length),afet.length?'warn':'ok')};
  if(afet.length){render();confirmar('Mudança fecha horários com paciente',`Esta mudança fecha <b>${afet.length} horário(s) com paciente marcado</b>. O fechamento prevalece: as consultas ficam em “Horário fechado: resolver”.`,'Aplicar mesmo assim',vai)}else vai()}
 function mudarExp(w,v){logar('Regras da agenda','Expediente de '+DIAS[w]+': '+(v?v.join(' às '):'fechado'));if(v&&minutos(v[1])<=minutos(v[0])){toast('O fim precisa ser depois do início.','warn');return render()}aplicarCfg(c=>{if(v)c.exp[w]=v;else delete c.exp[w]},'Expediente atualizado.')}
+/* Duração dos horários: só muda se o expediente cair na nova grade e nenhuma consulta futura ficar fora dela. */
+function mudarDuracao(v){const p=+v;if(!DURACOES.includes(p)||p===passo())return render();
+ const fora=x=>(minutos(x)-minutos(HORIZ_INI))%p!==0;
+ const exps=Object.entries(S.config.exp).filter(([w,e])=>e&&(fora(e[0])||fora(e[1])));
+ if(exps.length){render();return toast('Ajuste antes o expediente de '+exps.map(([w])=>DIAS[w]).join(', ')+': início e fim precisam ser múltiplos de '+p+' minutos a partir das '+HORIZ_INI+'.','warn')}
+ const afet=S.ags.filter(a=>['agendado','confirmado','remarcar'].includes(a.status)&&horasAte(a.data,a.hora)>0&&fora(a.hora));
+ if(afet.length){render();return toast(afet.length+' consulta(s) futura(s) ficariam fora da nova grade de '+p+' minutos. Remarque-as antes de mudar a duração.','warn')}
+ const vai=()=>{logar('Regras da agenda','Duração de cada horário: '+passo()+' → '+p+' minutos');S.config.duracao=p;render();toast('Duração alterada para '+p+' minutos.','ok')};
+ render();confirmar('Mudar a duração dos horários',`Cada horário passa a ter <b>${p} minutos</b>. Os ajustes manuais de abrir/fechar horários que não caírem na nova grade deixam de valer.`,'Mudar',vai)}
 function setCfg(k,v){logar('Regras da agenda',k+': '+v);if(['encaixePadrao','feriados'].includes(k))return aplicarCfg(c=>{c[k]=v},'Regra atualizada.');S.config[k]=v;render();toast('Regra atualizada.','ok')}
 function addFeriado(){const d=$('#fl-d').value.trim(),n=$('#fl-n').value.trim();const m=d.match(/^(\d{1,2})\/(\d{1,2})$/);
  if(!m||!n)return toast('Informe dia/mês (dd/mm) e o nome.','warn');const md=pad(m[2])+'-'+pad(m[1]);if(isNaN(parse('2024-'+md)))return toast('Data inválida.','warn');
@@ -2582,7 +2594,7 @@ function telaLogin(modo,msg){let w=$('#login');if(!w){w=document.createElement('
    ${modo==='nova'?'<div class="campo mt"><label>Repita a nova senha</label><input name="s2" type="password" autocomplete="new-password" minlength="8" required></div>':''}
    <button class="btn pri" type="submit" style="width:100%;margin-top:16px">${{entrar:'Entrar',criar:'Criar senha',esqueci:'Enviar link por e-mail',nova:'Salvar nova senha'}[modo]}</button></form>
    <div class="llinks">${modo==='entrar'?`<a href="#" onclick="telaLogin('criar');return false">Primeiro acesso: criar minha senha</a><a href="#" onclick="telaLogin('esqueci');return false">Esqueci a senha</a>`:modo!=='nova'?`<a href="#" onclick="telaLogin('entrar');return false">Voltar para entrar</a>`:`<a href="#" onclick="sair();return false">Sair</a>`}</div>
-   <p class="fraco" style="margin-top:14px">Nunca compartilhe sua senha. Toda alteração fica registrada com o usuário que entrou.</p>`}</div>`;
+   <p class="fraco" style="margin-top:14px">Nunca compartilhe sua senha. Toda alteração fica registrada com o usuário que entrou.</p>`}<p class="fraco" style="margin-top:10px;text-align:center;font-size:11px">Desenvolvido por AAX Consultores · Direitos reservados</p></div>`;
  w.style.display='flex'}
 async function loginEnviar(modo,f){const e=f.e?f.e.value.trim().toLowerCase():'',s=f.s?f.s.value:'';const bt=f.querySelector('button');bt.disabled=true;
  const destino=location.origin+location.pathname;let r;

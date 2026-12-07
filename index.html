@@ -2382,13 +2382,14 @@ function vUsuarios(v){const ed=edita('usuarios');
  const tot=LG.length;LG=LG.slice(0,300);
  v.innerHTML=`<div class="cab"><div><h2>Usuários e acessos</h2><p>Só o Acesso Total (Estevão) vê esta tela. Cada pessoa entra com o próprio login e tem um dos três perfis fixos.</p></div>${ed?'<div class="acoes"><button class="btn pri" onclick="novoUsuario()">+ Novo usuário</button></div>':''}</div>
  <div class="aviso" style="margin-bottom:14px;font-size:14px"><b>Nunca compartilhe sua senha.</b> Toda modificação feita no sistema fica registrada com o usuário que entrou (login e senha), a data, a hora e o que foi alterado. Quem empresta a senha responde pelo que for feito com ela.</div>
- <div class="g2"><div class="card" style="grid-column:1/-1"><h3>Usuários</h3><div class="tw"><table class="tbl resp"><thead><tr><th>Nome</th><th>CPF</th><th>E-mail de login</th><th>Perfil</th><th>Ativo</th><th></th></tr></thead><tbody>${S.usuarios.map(u=>{const adm=u.perfil==='admin';return `<tr><td data-l="Nome"><b>${esc(u.nome)}</b></td>
+ <div class="g2"><div class="card" style="grid-column:1/-1"><h3>Usuários</h3><div class="tw"><table class="tbl resp"><thead><tr><th>Nome</th><th>CPF</th><th>E-mail de login</th><th>Perfil</th><th>Ativo</th><th>Senha inicial</th><th></th></tr></thead><tbody>${S.usuarios.map(u=>{const adm=u.perfil==='admin';return `<tr><td data-l="Nome"><b>${esc(u.nome)}</b></td>
   <td data-l="CPF"><input id="uc-${u.id}" ${ed?'':'disabled'} inputmode="numeric" value="${esc(fmtCPF(u.cpf||''))}" placeholder="informar" style="min-width:130px" oninput="usrMudou('${u.id}')" onblur="this.value=fmtCPF(this.value)"></td>
   <td data-l="E-mail"><input id="ue-${u.id}" ${ed?'':'disabled'} type="email" value="${esc(u.email)}" placeholder="definir" oninput="usrMudou('${u.id}')"></td>
   <td data-l="Perfil">${adm?'<b>Acesso Total</b>':`<select id="up-${u.id}" ${ed?'':'disabled'} onchange="usrMudou('${u.id}')">${opt('medica',PERFIS_NOME.medica,u.perfil)}${opt('secretaria',PERFIS_NOME.secretaria,u.perfil)}</select>`}</td>
   <td data-l="Ativo">${adm?'':`<label class="sw" style="margin:0"><input type="checkbox" ${u.ativo!==false?'checked':''} ${ed?'':'disabled'} onchange="setUsr('${u.id}','ativo',this.checked)"><span></span></label>`}</td>
+  <td data-l="Senha inicial">${adm?'<span class="fraco">a sua</span>':`<input id="uw-${u.id}" ${ed&&ONLINE?'':'disabled'} type="text" autocomplete="off" spellcheck="false" placeholder="${ONLINE?'mín. 8 caracteres':'só no sistema online'}" style="min-width:130px" oninput="usrMudou('${u.id}')">`}</td>
   <td data-l="">${ed?`<button class="btn" id="us-${u.id}" onclick="salvarUsr('${u.id}')">Salvar</button>`:''}</td></tr>`}).join('')}</tbody></table></div>
-  <p class="fraco"><b>Como a pessoa entra:</b> cadastre aqui o e-mail dela. Ela abre o endereço do sistema, clica em <b>Primeiro acesso: criar minha senha</b>, confirma pelo e-mail recebido e passa a entrar com e-mail e senha. Só entram os e-mails cadastrados e ativos nesta tabela; a senha é só dela.</p></div>
+  <p class="fraco"><b>Como a pessoa entra:</b> informe o e-mail e uma <b>senha inicial</b> e clique em Salvar. Passe à pessoa o endereço do sistema e a senha inicial. No primeiro acesso o sistema obriga a criar a senha pessoal; a inicial deixa de valer. A senha inicial não fica guardada nesta base nem no registro. Para quem esqueceu a senha, defina uma nova senha inicial aqui. Só entram os e-mails cadastrados e ativos nesta tabela.</p></div>
  <div class="card"><h3>Perfis fixos</h3><div class="tw"><table class="tbl"><thead><tr><th>Perfil</th><th>O que pode</th></tr></thead><tbody>${Object.keys(PERFIS_NOME).map(p=>`<tr><td><b>${PERFIS_NOME[p]}</b></td><td>${DESC_PERFIS[p]}</td></tr>`).join('')}</tbody></table></div>
   <div class="sec">Acesso por tela</div><div class="tw"><table class="tbl"><thead><tr><th>Tela</th>${Object.keys(PERFIS_NOME).map(p=>`<th>${PERFIS_NOME[p]}</th>`).join('')}</tr></thead><tbody>${MODULOS.map(m=>`<tr><td>${m.nome}</td>${Object.keys(PERFIS_NOME).map(p=>`<td>${NIVEIS[PERFIS_FIXOS[p][m.id]]}</td>`).join('')}</tr>`).join('')}</tbody></table></div></div></div>
  ${cardBackup()}
@@ -2407,8 +2408,11 @@ function cardBackup(){const bi=BKP.info||{};const ok=BKP.pasta&&BKP.perm==='gran
   <p class="fraco">O arquivo tem todos os dados, inclusive prontuários: guarde a pasta só neste computador e não envie o arquivo a ninguém. Para voltar a um backup, use Restaurar: antes de substituir, o sistema faz um backup da base atual.</p></div>`}
 /* tela de usuários: CPF, e-mail e perfil só gravam no botão Salvar da linha */
 function usrMudou(id){const b=document.getElementById('us-'+id);if(b){b.classList.add('pri');b.textContent='Salvar alterações'}}
-function salvarUsr(id){const u=S.usuarios.find(x=>x.id===id);if(!u)return;
- const c=digitos(($('#uc-'+id)||{}).value||''),e=(($('#ue-'+id)||{}).value||'').trim(),pe=$('#up-'+id);
+/* senha inicial: vai direto para o login online (nunca fica gravada na base nem no registro) */
+async function senhaInicial(email,senha){const{data,error}=await SB.rpc('definir_senha_inicial',{p_email:norm(email),p_senha:senha});if(error)throw error;return data}
+async function salvarUsr(id){const u=S.usuarios.find(x=>x.id===id);if(!u)return;
+ const c=digitos(($('#uc-'+id)||{}).value||''),e=(($('#ue-'+id)||{}).value||'').trim(),pe=$('#up-'+id),sw=(($('#uw-'+id)||{}).value||'');
+ if(sw){if(sw.length<8)return toast('A senha inicial precisa ter ao menos 8 caracteres.','warn');if(!e)return toast('Informe o e-mail antes da senha inicial.','warn');if(u.ativo===false)return toast('Ative o usuário antes de definir a senha.','warn')}
  if(c&&!cpfValido(c))return toast('CPF inválido: confira os 11 números.','warn');
  if(c&&S.usuarios.some(x=>x.id!==id&&x.cpf===c))return toast('CPF já usado por outro usuário.','warn');
  if(e&&!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e))return toast('E-mail inválido.','warn');
@@ -2417,21 +2421,28 @@ function salvarUsr(id){const u=S.usuarios.find(x=>x.id===id);if(!u)return;
  if(c!==(u.cpf||'')){mud.push('CPF '+(c?'***.'+c.slice(3,6)+'.'+c.slice(6,9)+'-**':'vazio'));u.cpf=c}
  if(e!==(u.email||'')){mud.push('e-mail '+(e||'vazio'));u.email=e}
  if(pe&&u.perfil!=='admin'&&pe.value!==u.perfil){mud.push('perfil '+PERFIS_NOME[pe.value]);u.perfil=pe.value}
- if(!mud.length){render();return toast('Nada mudou nesta linha.')}
- logar('Acessos',u.nome+': '+mud.join(', ')+' salvo(s)');render();toast('Dados de '+u.nome+' salvos.','ok');
- if(typeof membroSync==='function')membroSync(u,e!==antigo?antigo:null)}
+ if(!mud.length&&!sw){render();return toast('Nada mudou nesta linha.')}
+ if(mud.length){logar('Acessos',u.nome+': '+mud.join(', ')+' salvo(s)');render();toast('Dados de '+u.nome+' salvos.','ok')}
+ if(typeof membroSync==='function')await membroSync(u,e!==antigo?antigo:null);
+ if(sw){try{await senhaInicial(e,sw);logar('Acessos',u.nome+': senha inicial definida (troca obrigatória no primeiro acesso)');render();
+   toast('Senha inicial de '+u.nome+' definida. No primeiro acesso o sistema pede a senha pessoal.','ok')}
+  catch(err){const b=document.getElementById('us-'+id);if(b){b.classList.add('pri');b.textContent='Salvar alterações'}toast('Senha não definida: '+err.message,'bad')}}}
 function setUsr(id,k,v){const u=S.usuarios.find(x=>x.id===id);
  if(k==='email'&&v&&S.usuarios.some(x=>x.id!==id&&norm(x.email)===norm(v))){toast('E-mail já usado por outro usuário.','warn');return render()}
  if(k==='cpf'&&v&&!cpfValido(v)){toast('CPF inválido.','warn');return render()}
  if(k==='cpf'&&v&&S.usuarios.some(x=>x.id!==id&&x.cpf===v)){toast('CPF já usado por outro usuário.','warn');return render()}
  logar('Acessos',u.nome+': '+({cpf:'CPF',email:'e-mail',perfil:'perfil',ativo:'situação'}[k])+' alterado para '+(k==='perfil'?PERFIS_NOME[v]:k==='ativo'?(v?'ativo':'inativo'):k==='cpf'?(v?'***.'+v.slice(3,6)+'.'+v.slice(6,9)+'-**':'vazio'):v));
  const antigo=u.email;u[k]=v;render();toast('Usuário atualizado.','ok');if(typeof membroSync==='function')membroSync(u,k==='email'?antigo:null)}
-function novoUsuario(){modal('Novo usuário',`<div class="erros" id="nu-err"></div><div class="campo"><label>Nome completo <span class="ob">*</span></label><input id="nu-n"></div><div class="campo mt"><label>CPF <span class="ob">*</span></label><input id="nu-c" inputmode="numeric" onblur="this.value=fmtCPF(this.value)"></div><div class="campo mt"><label>E-mail de login <span class="ob">*</span></label><input id="nu-e" type="email"></div><div class="campo mt"><label>Perfil</label><select id="nu-p">${opt('secretaria',PERFIS_NOME.secretaria,'secretaria')}${opt('medica',PERFIS_NOME.medica)}</select></div><div class="aviso mt"><b>Oriente a pessoa:</b> nunca compartilhar a senha. Toda modificação fica registrada com o usuário que entrou.</div>`,
+function novoUsuario(){modal('Novo usuário',`<div class="erros" id="nu-err"></div><div class="campo"><label>Nome completo <span class="ob">*</span></label><input id="nu-n"></div><div class="campo mt"><label>CPF <span class="ob">*</span></label><input id="nu-c" inputmode="numeric" onblur="this.value=fmtCPF(this.value)"></div><div class="campo mt"><label>E-mail de login <span class="ob">*</span></label><input id="nu-e" type="email"></div><div class="campo mt"><label>Perfil</label><select id="nu-p">${opt('secretaria',PERFIS_NOME.secretaria,'secretaria')}${opt('medica',PERFIS_NOME.medica)}</select></div>${ONLINE?'<div class="campo mt"><label>Senha inicial <span class="ob">*</span></label><input id="nu-s" type="text" autocomplete="off" spellcheck="false" placeholder="mínimo 8 caracteres"><p class="fraco" style="margin:4px 0 0">Passe à pessoa junto com o endereço do sistema. No primeiro acesso o sistema obriga a criar a senha pessoal.</p></div>':''}<div class="aviso mt"><b>Oriente a pessoa:</b> nunca compartilhar a senha. Toda modificação fica registrada com o usuário que entrou.</div>`,
  [{txt:'Cancelar'},{txt:'Incluir',cls:'pri',fn:el=>{const n=el.querySelector('#nu-n').value.trim().replace(/\s+/g,' '),c=digitos(el.querySelector('#nu-c').value),e=el.querySelector('#nu-e').value.trim();const er=[];
   if(n.split(' ').length<2)er.push('Informe o nome completo.');if(!cpfValido(c))er.push('Informe um CPF válido.');else if(S.usuarios.some(x=>x.cpf===c))er.push('CPF já cadastrado.');
   if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e))er.push('Informe um e-mail válido.');else if(S.usuarios.some(x=>norm(x.email)===norm(e)))er.push('E-mail já cadastrado.');
+  const sw=el.querySelector('#nu-s')?el.querySelector('#nu-s').value:'';if(ONLINE&&sw.length<8)er.push('Defina a senha inicial (mínimo 8 caracteres).');
   if(er.length){const b=el.querySelector('#nu-err');b.innerHTML=er.map(esc).join('<br>');b.style.display='block';return false}
-  const p=el.querySelector('#nu-p').value;const nu={id:'u'+uid(),nome:n,cpf:c,email:e,perfil:p,ativo:true};S.usuarios.push(nu);if(typeof membroSync==='function')membroSync(nu);logar('Acessos','Novo usuário: '+n+' ('+PERFIS_NOME[p]+')');render();toast('Usuário incluído.','ok')}}])}
+  const p=el.querySelector('#nu-p').value;const nu={id:'u'+uid(),nome:n,cpf:c,email:e,perfil:p,ativo:true};S.usuarios.push(nu);logar('Acessos','Novo usuário: '+n+' ('+PERFIS_NOME[p]+')');render();toast('Usuário incluído.','ok');
+  if(typeof membroSync==='function')(async()=>{await membroSync(nu);if(!sw)return;
+   try{await senhaInicial(e,sw);logar('Acessos',n+': senha inicial definida (troca obrigatória no primeiro acesso)');render();toast('Senha inicial de '+n+' definida.','ok')}
+   catch(err){toast('Usuário incluído, mas a senha não foi definida: '+err.message+'. Digite-a de novo na tabela e clique em Salvar.','bad')}})()}}])}
 function exportarLog(){if(!window.XLSX)return toast('Biblioteca de Excel não carregou (sem internet?).','warn');
  const rows=S.log.map(x=>({'Data':fmtD(diaLocal(x.quando)),'Hora':fmtDH(x.quando).slice(6),'Usuário':x.nome,'Perfil':PERFIS_NOME[x.perfil]||'','Área':x.acao,'O que foi feito':x.detalhe}));
  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rows),'Alteracoes');XLSX.writeFile(wb,'registro-de-alteracoes.xlsx')}
@@ -2568,8 +2579,9 @@ function telaLogin(modo,msg){let w=$('#login');if(!w){w=document.createElement('
   ${modo==='espera'?'':`<form onsubmit="return loginEnviar('${modo}',this)">
    ${modo!=='nova'?'<div class="campo"><label>E-mail</label><input name="e" type="email" autocomplete="username" required></div>':''}
    ${modo!=='esqueci'?`<div class="campo mt"><label>${modo==='entrar'?'Senha':'Nova senha (mínimo 8 caracteres)'}</label><input name="s" type="password" autocomplete="${modo==='entrar'?'current-password':'new-password'}" minlength="${modo==='entrar'?1:8}" required></div>`:''}
+   ${modo==='nova'?'<div class="campo mt"><label>Repita a nova senha</label><input name="s2" type="password" autocomplete="new-password" minlength="8" required></div>':''}
    <button class="btn pri" type="submit" style="width:100%;margin-top:16px">${{entrar:'Entrar',criar:'Criar senha',esqueci:'Enviar link por e-mail',nova:'Salvar nova senha'}[modo]}</button></form>
-   <div class="llinks">${modo==='entrar'?`<a href="#" onclick="telaLogin('criar');return false">Primeiro acesso: criar minha senha</a><a href="#" onclick="telaLogin('esqueci');return false">Esqueci a senha</a>`:modo!=='nova'?`<a href="#" onclick="telaLogin('entrar');return false">Voltar para entrar</a>`:''}</div>
+   <div class="llinks">${modo==='entrar'?`<a href="#" onclick="telaLogin('criar');return false">Primeiro acesso: criar minha senha</a><a href="#" onclick="telaLogin('esqueci');return false">Esqueci a senha</a>`:modo!=='nova'?`<a href="#" onclick="telaLogin('entrar');return false">Voltar para entrar</a>`:`<a href="#" onclick="sair();return false">Sair</a>`}</div>
    <p class="fraco" style="margin-top:14px">Nunca compartilhe sua senha. Toda alteração fica registrada com o usuário que entrou.</p>`}</div>`;
  w.style.display='flex'}
 async function loginEnviar(modo,f){const e=f.e?f.e.value.trim().toLowerCase():'',s=f.s?f.s.value:'';const bt=f.querySelector('button');bt.disabled=true;
@@ -2578,17 +2590,19 @@ async function loginEnviar(modo,f){const e=f.e?f.e.value.trim().toLowerCase():''
   else if(modo==='criar'){r=await SB.auth.signUp({email:e,password:s,options:{emailRedirectTo:destino}});if(r.error)throw r.error;
    if(!r.data.session)telaLogin('entrar','Enviamos um e-mail de confirmação para <b>'+esc(e)+'</b>. Abra o e-mail, clique no link e depois entre aqui com o e-mail e a senha que você criou.')}
   else if(modo==='esqueci'){r=await SB.auth.resetPasswordForEmail(e,{redirectTo:destino});if(r.error)throw r.error;telaLogin('entrar','Se o e-mail estiver cadastrado, chega um link para criar uma nova senha.')}
-  else if(modo==='nova'){r=await SB.auth.updateUser({password:s});if(r.error)throw r.error;toast('Senha alterada.','ok');history.replaceState(null,'',destino);entrarNoSistema(SESSAO)}
+  else if(modo==='nova'){if(f.s2&&f.s2.value!==s)throw new Error('As duas senhas não são iguais.');
+   r=await SB.auth.updateUser({password:s});if(r.error)throw r.error;try{await SB.rpc('senha_trocada')}catch(e){}toast('Senha alterada.','ok');history.replaceState(null,'',destino);entrarNoSistema(SESSAO)}
  }catch(err){const m=String(err.message||err);
-  const pt=/Invalid login/i.test(m)?'E-mail ou senha incorretos.':/not confirmed/i.test(m)?'E-mail ainda não confirmado: abra o link enviado para o seu e-mail.':/already registered/i.test(m)?'Este e-mail já tem senha. Use "Entrar" ou "Esqueci a senha".':/rate limit|security purposes/i.test(m)?'Muitas tentativas seguidas. Aguarde alguns minutos.':m;
+  const pt=/Invalid login/i.test(m)?'E-mail ou senha incorretos.':/not confirmed/i.test(m)?'E-mail ainda não confirmado: abra o link enviado para o seu e-mail.':/already registered/i.test(m)?'Este e-mail já tem senha. Use "Entrar" ou "Esqueci a senha".':/rate limit|security purposes/i.test(m)?'Muitas tentativas seguidas. Aguarde alguns minutos.':/should be different/i.test(m)?'A nova senha precisa ser diferente da senha inicial.':/at least|weak/i.test(m)?'Senha fraca: use ao menos 8 caracteres, misturando letras e números.':m;
   const box=$('#login .lmsg');if(box)box.innerHTML=esc(pt);else telaLogin(modo,esc(pt))}
  bt.disabled=false;return false}
 async function sair(){try{await nuvemSync()}catch(e){}await SB.auth.signOut();SESSAO=null;MEMBRO=null;telaLogin('entrar','Você saiu do sistema.')}
 let _entrando=false;
 async function entrarNoSistema(sessao){if(_entrando)return;_entrando=true;SESSAO=sessao;telaLogin('espera');
  try{const email=norm(sessao.user.email||'');
-  const{data,error}=await SB.from('membros').select('email,nome,perfil,ativo').eq('email',email).maybeSingle();if(error)throw error;
+  const{data,error}=await SB.from('membros').select('email,nome,perfil,ativo,trocar_senha').eq('email',email).maybeSingle();if(error)throw error;
   if(!data||!data.ativo){_entrando=false;await SB.auth.signOut();SESSAO=null;return telaLogin('entrar','O e-mail <b>'+esc(email)+'</b> não está liberado para este sistema. Peça ao Estevão para cadastrá-lo em Usuários e acessos.')}
+  if(data.trocar_senha){_entrando=false;return telaLogin('nova','Bem-vindo(a), <b>'+esc(data.nome||'')+'</b>! Este é o seu primeiro acesso: crie agora a sua senha pessoal. A senha inicial que você recebeu deixa de valer.')}
   MEMBRO=data;const info=await idbGet('nuvem');
   if(info&&info.email===email&&!S.exemplo){NV.email=email;NV.ultUpd=info.ultUpd?new Date(info.ultUpd).toISOString():null;SNAP=new Map(Object.entries(info.snap||{}))}
   else{NV.email=email;const ok=await nuvemBaixarTudo();NV.vazia=!ok;if(!ok){SNAP=new Map();NV.ultUpd=null}}

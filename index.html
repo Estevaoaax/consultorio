@@ -571,7 +571,7 @@ function bkpPendente(){return S&&!S.exemplo&&(!BKP.info||!BKP.info.ultimo||new D
 async function bkpCarregar(){BKP.info=await idbGet('backupInfo')||{};BKP.pasta=await idbGet('pastaBackup')||null;
  BKP.perm=BKP.pasta&&BKP.pasta.queryPermission?await BKP.pasta.queryPermission({mode:'readwrite'}).catch(()=>'prompt'):null}
 const bkpNome=()=>{const d=new Date();return BKP_PREFIXO+ymd(d)+'-'+pad(d.getHours())+pad(d.getMinutes())+'.json'};
-async function fazerBackup(manual){if(BKP.rodando||!S)return;if(S.exemplo&&!manual)return;BKP.rodando=true;
+async function fazerBackup(manual){if(BKP.rodando||!S)return;if(S.exemplo&&!manual)return;if(!pode('prontuario'))return;BKP.rodando=true;
  const nome=bkpNome();let onde='',erro='';
  try{await gravarAgora();
   const txt=JSON.stringify({sistema:'agenda-consultorio',geradoEm:new Date().toISOString(),por:UI.usuarioId?usuario().nome:'Sistema',S});
@@ -1181,7 +1181,7 @@ function sugestoes(M){
  if(ret.length)add(3,`<b>Retornos indicados pela médica sem agendamento:</b> ${ret.length} paciente(s) com retorno entre ${fmtD(addDays(t,-60))} e ${fmtD(addDays(t,30))}.`,'Ver retornos',()=>listaPacientes('Retornos indicados sem agendamento',ret.map(p=>({p,info:'retorno indicado para '+fmtD(p.retorno)})),{tipo:tRet&&tRet.id,data:'retorno'}));
  /* 4. exames pedidos no prontuário sem consulta para mostrar o resultado */
  const tEx=tipoPorNome(/exame/);
- const ex=S.pacientes.filter(p=>{if(!p.ativo||!semMarcar(p))return false;const u=IDX.ult[p.id];const r=(p.registros||[]).filter(x=>x.data>=addDays(t,-60)&&x.data<=addDays(t,-7)&&/exame|solicit|hemograma|ultrass|raio|urina|fezes/.test(norm((x.conduta||'')+' '+(x.evolucao||'')))).pop();return r&&(!u||u<=r.data)});
+ const ex=!pode('prontuario')?[]:S.pacientes.filter(p=>{if(!p.ativo||!semMarcar(p))return false;const u=IDX.ult[p.id];const r=(p.registros||[]).filter(x=>x.data>=addDays(t,-60)&&x.data<=addDays(t,-7)&&/exame|solicit|hemograma|ultrass|raio|urina|fezes/.test(norm((x.conduta||'')+' '+(x.evolucao||'')))).pop();return r&&(!u||u<=r.data)});
  if(ex.length&&(!tEx||abaixo.some(l=>l.id===tEx.id)||totAbaixo))add(4,`<b>Exames pedidos sem consulta de resultado:</b> o prontuário mostra pedido de exame nos últimos 60 dias para ${ex.length} paciente(s) que ainda não voltaram.`,'Ver pacientes',()=>listaPacientes('Exames pedidos sem consulta de resultado',ex.map(p=>({p,info:'última consulta '+fmtD(IDX.ult[p.id])})),{tipo:tEx&&tEx.id}));
  /* 5. aniversário: convite para a consulta anual */
  const an=S.pacientes.filter(p=>{if(!p.ativo||!p.nasc||!semMarcar(p)||anos(p.nasc)>=18)return false;const y=+t.slice(0,4);let d=y+p.nasc.slice(4);if(d<t)d=(y+1)+p.nasc.slice(4);if(d>addDays(t,30))return false;const u=IDX.ult[p.id];return u&&diasEntre(u,t)>300});

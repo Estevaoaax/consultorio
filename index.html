@@ -2382,11 +2382,12 @@ function vUsuarios(v){const ed=edita('usuarios');
  const tot=LG.length;LG=LG.slice(0,300);
  v.innerHTML=`<div class="cab"><div><h2>Usuários e acessos</h2><p>Só o Acesso Total (Estevão) vê esta tela. Cada pessoa entra com o próprio login e tem um dos três perfis fixos.</p></div>${ed?'<div class="acoes"><button class="btn pri" onclick="novoUsuario()">+ Novo usuário</button></div>':''}</div>
  <div class="aviso" style="margin-bottom:14px;font-size:14px"><b>Nunca compartilhe sua senha.</b> Toda modificação feita no sistema fica registrada com o usuário que entrou (login e senha), a data, a hora e o que foi alterado. Quem empresta a senha responde pelo que for feito com ela.</div>
- <div class="g2"><div class="card"><h3>Usuários</h3><div class="tw"><table class="tbl resp"><thead><tr><th>Nome</th><th>CPF</th><th>E-mail de login</th><th>Perfil</th><th>Ativo</th></tr></thead><tbody>${S.usuarios.map(u=>{const adm=u.perfil==='admin';return `<tr><td data-l="Nome"><b>${esc(u.nome)}</b></td>
-  <td data-l="CPF"><input ${ed?'':'disabled'} inputmode="numeric" value="${esc(fmtCPF(u.cpf||''))}" placeholder="informar" style="min-width:130px" onchange="setUsr('${u.id}','cpf',digitos(this.value))"></td>
-  <td data-l="E-mail"><input ${ed?'':'disabled'} type="email" value="${esc(u.email)}" placeholder="definir" onchange="setUsr('${u.id}','email',this.value.trim())"></td>
-  <td data-l="Perfil">${adm?'<b>Acesso Total</b>':`<select ${ed?'':'disabled'} onchange="setUsr('${u.id}','perfil',this.value)">${opt('medica',PERFIS_NOME.medica,u.perfil)}${opt('secretaria',PERFIS_NOME.secretaria,u.perfil)}</select>`}</td>
-  <td data-l="Ativo">${adm?'':`<label class="sw" style="margin:0"><input type="checkbox" ${u.ativo!==false?'checked':''} ${ed?'':'disabled'} onchange="setUsr('${u.id}','ativo',this.checked)"><span></span></label>`}</td></tr>`}).join('')}</tbody></table></div>
+ <div class="g2"><div class="card"><h3>Usuários</h3><div class="tw"><table class="tbl resp"><thead><tr><th>Nome</th><th>CPF</th><th>E-mail de login</th><th>Perfil</th><th>Ativo</th><th></th></tr></thead><tbody>${S.usuarios.map(u=>{const adm=u.perfil==='admin';return `<tr><td data-l="Nome"><b>${esc(u.nome)}</b></td>
+  <td data-l="CPF"><input id="uc-${u.id}" ${ed?'':'disabled'} inputmode="numeric" value="${esc(fmtCPF(u.cpf||''))}" placeholder="informar" style="min-width:130px" oninput="usrMudou('${u.id}')" onblur="this.value=fmtCPF(this.value)"></td>
+  <td data-l="E-mail"><input id="ue-${u.id}" ${ed?'':'disabled'} type="email" value="${esc(u.email)}" placeholder="definir" oninput="usrMudou('${u.id}')"></td>
+  <td data-l="Perfil">${adm?'<b>Acesso Total</b>':`<select id="up-${u.id}" ${ed?'':'disabled'} onchange="usrMudou('${u.id}')">${opt('medica',PERFIS_NOME.medica,u.perfil)}${opt('secretaria',PERFIS_NOME.secretaria,u.perfil)}</select>`}</td>
+  <td data-l="Ativo">${adm?'':`<label class="sw" style="margin:0"><input type="checkbox" ${u.ativo!==false?'checked':''} ${ed?'':'disabled'} onchange="setUsr('${u.id}','ativo',this.checked)"><span></span></label>`}</td>
+  <td data-l="">${ed?`<button class="btn" id="us-${u.id}" onclick="salvarUsr('${u.id}')">Salvar</button>`:''}</td></tr>`}).join('')}</tbody></table></div>
   <p class="fraco"><b>Como a pessoa entra:</b> cadastre aqui o e-mail dela. Ela abre o endereço do sistema, clica em <b>Primeiro acesso: criar minha senha</b>, confirma pelo e-mail recebido e passa a entrar com e-mail e senha. Só entram os e-mails cadastrados e ativos nesta tabela; a senha é só dela.</p></div>
  <div class="card"><h3>Perfis fixos</h3><div class="tw"><table class="tbl"><thead><tr><th>Perfil</th><th>O que pode</th></tr></thead><tbody>${Object.keys(PERFIS_NOME).map(p=>`<tr><td><b>${PERFIS_NOME[p]}</b></td><td>${DESC_PERFIS[p]}</td></tr>`).join('')}</tbody></table></div>
   <div class="sec">Acesso por tela</div><div class="tw"><table class="tbl"><thead><tr><th>Tela</th>${Object.keys(PERFIS_NOME).map(p=>`<th>${PERFIS_NOME[p]}</th>`).join('')}</tr></thead><tbody>${MODULOS.map(m=>`<tr><td>${m.nome}</td>${Object.keys(PERFIS_NOME).map(p=>`<td>${NIVEIS[PERFIS_FIXOS[p][m.id]]}</td>`).join('')}</tr>`).join('')}</tbody></table></div></div></div>
@@ -2404,6 +2405,21 @@ function cardBackup(){const bi=BKP.info||{};const ok=BKP.pasta&&BKP.perm==='gran
   <dt>Próximo</dt><dd>${(()=>{const p=bkpPrevisto();p.setDate(p.getDate()+(bkpPendente()?0:1));return fmtD(ymd(p))+' às '+BKP_HORA+'h'+(bkpPendente()?' (pendente: é feito em instantes)':'')})()}</dd></dl>
   <p class="fraco" id="bkp-nav"></p>
   <p class="fraco">O arquivo tem todos os dados, inclusive prontuários: guarde a pasta só neste computador e não envie o arquivo a ninguém. Para voltar a um backup, use Restaurar: antes de substituir, o sistema faz um backup da base atual.</p></div>`}
+/* tela de usuários: CPF, e-mail e perfil só gravam no botão Salvar da linha */
+function usrMudou(id){const b=document.getElementById('us-'+id);if(b){b.classList.add('pri');b.textContent='Salvar alterações'}}
+function salvarUsr(id){const u=S.usuarios.find(x=>x.id===id);if(!u)return;
+ const c=digitos(($('#uc-'+id)||{}).value||''),e=(($('#ue-'+id)||{}).value||'').trim(),pe=$('#up-'+id);
+ if(c&&!cpfValido(c))return toast('CPF inválido: confira os 11 números.','warn');
+ if(c&&S.usuarios.some(x=>x.id!==id&&x.cpf===c))return toast('CPF já usado por outro usuário.','warn');
+ if(e&&!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e))return toast('E-mail inválido.','warn');
+ if(e&&S.usuarios.some(x=>x.id!==id&&norm(x.email)===norm(e)))return toast('E-mail já usado por outro usuário.','warn');
+ const mud=[],antigo=u.email;
+ if(c!==(u.cpf||'')){mud.push('CPF '+(c?'***.'+c.slice(3,6)+'.'+c.slice(6,9)+'-**':'vazio'));u.cpf=c}
+ if(e!==(u.email||'')){mud.push('e-mail '+(e||'vazio'));u.email=e}
+ if(pe&&u.perfil!=='admin'&&pe.value!==u.perfil){mud.push('perfil '+PERFIS_NOME[pe.value]);u.perfil=pe.value}
+ if(!mud.length){render();return toast('Nada mudou nesta linha.')}
+ logar('Acessos',u.nome+': '+mud.join(', ')+' salvo(s)');render();toast('Dados de '+u.nome+' salvos.','ok');
+ if(typeof membroSync==='function')membroSync(u,e!==antigo?antigo:null)}
 function setUsr(id,k,v){const u=S.usuarios.find(x=>x.id===id);
  if(k==='email'&&v&&S.usuarios.some(x=>x.id!==id&&norm(x.email)===norm(v))){toast('E-mail já usado por outro usuário.','warn');return render()}
  if(k==='cpf'&&v&&!cpfValido(v)){toast('CPF inválido.','warn');return render()}
@@ -2491,6 +2507,7 @@ async function nuvemLer(desde,rotulo){const rows=[];let de=0;const P=500;
 function nuvemAplicar(rows){let n=0;const L=linhasLocais();
  for(const r of rows){const k=r.col+'|'+r.id,loc=L.get(k);
   if(loc&&SNAP.get(k)!==hashTxt(JSON.stringify(loc.obj)))continue;
+  if(!r.apagado&&loc&&JSON.stringify(loc.obj)===JSON.stringify(r.dados))continue;
   if(r.col==='_obj'){if(r.apagado){delete S[r.id];SNAP.delete(k)}else{const a=S[r.id],b=r.dados;
     if(a&&b&&typeof a==='object'&&typeof b==='object'&&!Array.isArray(a)&&!Array.isArray(b)){for(const x of Object.keys(a))delete a[x];Object.assign(a,b)}else S[r.id]=b;
     SNAP.set(k,hashTxt(JSON.stringify(S[r.id])))}n++;continue}
@@ -2509,8 +2526,10 @@ async function nuvemSync(){if(!ONLINE||!SESSAO||!MEMBRO||NV.vazia)return;if(NV.r
   NV.erro='';NV.okEm=new Date().toISOString();await nvGuardar();if(mudou)await gravarAgora();
  }catch(e){NV.erro=(e&&e.message)||String(e)}
  NV.rodando=false;
- if(mudou&&!document.querySelector('.mback'))render();else renderRodape();
+ if(mudou&&!document.querySelector('.mback')&&!digitando())render();else{if(mudou)NV.pendRender=true;renderRodape()}
  if(NV.de_novo){NV.de_novo=false;setTimeout(nuvemSync,500)}}
+function digitando(){const a=document.activeElement;return !!(a&&a.closest&&a.closest('#view')&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)&&a.type!=='checkbox')}
+document.addEventListener('focusout',()=>setTimeout(()=>{if(NV.pendRender&&!digitando()&&!document.querySelector('.mback')){NV.pendRender=false;render()}},300));
 let _tNuvem=null;function nuvemAgendar(){if(!ONLINE)return;NV.sujo=true;if(!SESSAO)return;clearTimeout(_tNuvem);_tNuvem=setTimeout(nuvemSync,1500)}
 /* primeira carga deste navegador: a base vem inteira da nuvem */
 async function nuvemBaixarTudo(){const t0=await horaServidor();const rows=await nuvemLer(null,'Baixando a base online…');

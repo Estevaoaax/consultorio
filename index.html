@@ -2588,7 +2588,7 @@ function telaLogin(modo,msg){let w=$('#login');if(!w){w=document.createElement('
  const logo=$('#logoimg')?$('#logoimg').src:'';
  const tit={entrar:'Entrar',criar:'Primeiro acesso: criar minha senha',esqueci:'Esqueci a senha',nova:'Definir nova senha',espera:'Carregando…'}[modo];
  w.innerHTML=`<div class="lcard">${logo?`<img src="${logo}" alt="Dra Juliana Lacerda · Pediatra">`:''}<h2>${tit}</h2>${msg?`<div class="lmsg">${msg}</div>`:''}
-  ${modo==='espera'?'':`<form onsubmit="return loginEnviar('${modo}',this)">
+  ${modo==='espera'?'':`<form onsubmit="loginEnviar('${modo}',this);return false" method="post" action="#">
    ${modo!=='nova'?'<div class="campo"><label>E-mail</label><input name="e" type="email" autocomplete="username" required></div>':''}
    ${modo!=='esqueci'?`<div class="campo mt"><label>${modo==='entrar'?'Senha':'Nova senha (mínimo 8 caracteres)'}</label><input name="s" type="password" autocomplete="${modo==='entrar'?'current-password':'new-password'}" minlength="${modo==='entrar'?1:8}" required></div>`:''}
    ${modo==='nova'?'<div class="campo mt"><label>Repita a nova senha</label><input name="s2" type="password" autocomplete="new-password" minlength="8" required></div>':''}
@@ -2623,7 +2623,7 @@ async function entrarNoSistema(sessao){if(_entrando)return;_entrando=true;NV.pro
   NV.pronto=true;if(!NV.vazia)nuvemSync();if(bkpPendente())setTimeout(()=>fazerBackup(false),3000);
  }catch(err){telaLogin('entrar','Não foi possível abrir a base online: '+esc(err.message||String(err))+'. Verifique a internet e tente de novo.')}
  _entrando=false}
-async function iniciarNuvem(){telaLogin('espera');
+async function iniciarNuvem(){if(/[?&](e|s)=/.test(location.search))history.replaceState(null,"",location.origin+location.pathname+location.hash);telaLogin('espera');
  SB=window.supabase.createClient(NUVEM.url,NUVEM.chave,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
  let recuperando=false;
  SB.auth.onAuthStateChange((ev,sessao)=>{if(ev==='PASSWORD_RECOVERY'){recuperando=true;SESSAO=sessao;telaLogin('nova','Crie a nova senha.');return}

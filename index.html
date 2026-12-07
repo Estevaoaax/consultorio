@@ -2470,6 +2470,9 @@ function linhasLocais(){const m=new Map();
   else m.set('_obj|'+k,{col:'_obj',id:k,obj:v===undefined?null:v})}
  return m}
 async function nvGuardar(){await idbPut('nuvem',{email:NV.email,ultUpd:NV.ultUpd,snap:Object.fromEntries(SNAP)}).catch(()=>{})}
+/* marca d'água da leitura: hora do servidor menos 10 s. Linhas gravadas antes disso já chegaram; as dos últimos 10 s vêm de novo na próxima leitura (no máximo uma vez). */
+async function horaServidor(){const{data,error}=await SB.rpc('agora');if(error)throw error;return new Date(new Date(data).getTime()-10e3).toISOString()}
+const marcaMax=(a,b)=>!a?b:!b?a:(a>b?a:b);
 /* envia só o que mudou desde o último envio (comparação por assinatura de cada linha) */
 async function nuvemEnviar(rotulo){const L=linhasLocais();const up=[];
  for(const [k,r] of L){const h=hashTxt(JSON.stringify(r.obj));if(SNAP.get(k)!==h)up.push({col:r.col,id:r.id,dados:r.obj,apagado:false,_k:k,_h:h})}
@@ -2486,7 +2489,7 @@ async function nuvemLer(desde,rotulo){const rows=[];let de=0;const P=500;
  NV.prog='';return rows}
 /* aplica linhas vindas da nuvem; o que foi alterado aqui e ainda não subiu é mantido (sobe no próximo envio) */
 function nuvemAplicar(rows){let n=0;const L=linhasLocais();
- for(const r of rows){if(!NV.ultUpd||r.upd>NV.ultUpd)NV.ultUpd=r.upd;const k=r.col+'|'+r.id,loc=L.get(k);
+ for(const r of rows){const k=r.col+'|'+r.id,loc=L.get(k);
   if(loc&&SNAP.get(k)!==hashTxt(JSON.stringify(loc.obj)))continue;
   if(r.col==='_obj'){if(r.apagado){delete S[r.id];SNAP.delete(k)}else{const a=S[r.id],b=r.dados;
     if(a&&b&&typeof a==='object'&&typeof b==='object'&&!Array.isArray(a)&&!Array.isArray(b)){for(const x of Object.keys(a))delete a[x];Object.assign(a,b)}else S[r.id]=b;
@@ -2501,8 +2504,8 @@ function nuvemAplicar(rows){let n=0;const L=linhasLocais();
 async function nuvemSync(){if(!ONLINE||!SESSAO||!MEMBRO||NV.vazia)return;if(NV.rodando){NV.de_novo=true;return}
  NV.rodando=true;let mudou=0;
  try{if(NV.sujo){NV.sujo=false;try{await nuvemEnviar()}catch(e){NV.sujo=true;throw e}}
-  if(!document.querySelector('.mback')){const desde=NV.ultUpd?new Date(new Date(NV.ultUpd).getTime()-60e3).toISOString():null;
-   mudou=nuvemAplicar(await nuvemLer(desde))}
+  if(!document.querySelector('.mback')){const t0=await horaServidor(),desde=NV.ultUpd||null;
+   mudou=nuvemAplicar(await nuvemLer(desde));NV.ultUpd=marcaMax(NV.ultUpd,t0)}
   NV.erro='';NV.okEm=new Date().toISOString();await nvGuardar();if(mudou)await gravarAgora();
  }catch(e){NV.erro=(e&&e.message)||String(e)}
  NV.rodando=false;
@@ -2510,11 +2513,11 @@ async function nuvemSync(){if(!ONLINE||!SESSAO||!MEMBRO||NV.vazia)return;if(NV.r
  if(NV.de_novo){NV.de_novo=false;setTimeout(nuvemSync,500)}}
 let _tNuvem=null;function nuvemAgendar(){if(!ONLINE)return;NV.sujo=true;if(!SESSAO)return;clearTimeout(_tNuvem);_tNuvem=setTimeout(nuvemSync,1500)}
 /* primeira carga deste navegador: a base vem inteira da nuvem */
-async function nuvemBaixarTudo(){const rows=await nuvemLer(null,'Baixando a base online…');
+async function nuvemBaixarTudo(){const t0=await horaServidor();const rows=await nuvemLer(null,'Baixando a base online…');
  const vivos=rows.filter(r=>!r.apagado);if(!vivos.length)return false;
  if(S&&!S.exemplo){try{await fazerBackup(true)}catch(e){}}
  const novo={versao:VERSAO,exemplo:false,salvoEm:null};SNAP=new Map();NV.ultUpd=null;
- for(const r of rows){if(!NV.ultUpd||r.upd>NV.ultUpd)NV.ultUpd=r.upd;if(r.apagado)continue;
+ NV.ultUpd=t0;for(const r of rows){if(r.apagado)continue;
   if(r.col==='_obj')novo[r.id]=r.dados;else(novo[r.col]=novo[r.col]||[]).push(r.dados)}
  S=novo;
  for(const k of['pacientes','ags','espera','mensagens','conversas','usuarios','convenios','tipos','formas','log'])if(!Array.isArray(S[k]))S[k]=[];
@@ -2528,7 +2531,7 @@ async function enviarBaseNuvem(){if(!MEMBRO||MEMBRO.perfil!=='admin')return;
  const{count,error}=await SB.from('registros').select('id',{count:'exact',head:true});if(error)return toast('Não foi possível consultar a nuvem: '+error.message,'bad');
  if(count)return toast('A base online já tem dados. O envio inicial só vale para a base vazia.','warn');
  confirmar('Enviar base para a nuvem',`Enviar a base deste navegador (<b>${S.pacientes.length} pacientes</b>, ${S.ags.length} consultas) para a base online? Depois disso, todos que entrarem passam a ver e alterar esta mesma base.`,'Enviar',async()=>{
-  NV.rodando=true;try{SNAP=new Map();logar('Base online','Base enviada para a nuvem ('+S.pacientes.length+' pacientes)');const n=await nuvemEnviar('Enviando');
+  NV.rodando=true;try{SNAP=new Map();logar('Base online','Base enviada para a nuvem ('+S.pacientes.length+' pacientes)');const n=await nuvemEnviar('Enviando');NV.ultUpd=await horaServidor();
    NV.vazia=false;NV.rodando=false;await nvGuardar();await nuvemSync();toast('Base enviada para a nuvem: '+n+' registros.','ok')}
   catch(e){NV.rodando=false;NV.prog='';toast('Envio interrompido: '+e.message+'. Clique de novo para continuar de onde parou.','bad');renderRodape()}
   render()})}
@@ -2568,7 +2571,7 @@ async function entrarNoSistema(sessao){if(_entrando)return;_entrando=true;SESSAO
   const{data,error}=await SB.from('membros').select('email,nome,perfil,ativo').eq('email',email).maybeSingle();if(error)throw error;
   if(!data||!data.ativo){_entrando=false;await SB.auth.signOut();SESSAO=null;return telaLogin('entrar','O e-mail <b>'+esc(email)+'</b> não está liberado para este sistema. Peça ao Estevão para cadastrá-lo em Usuários e acessos.')}
   MEMBRO=data;const info=await idbGet('nuvem');
-  if(info&&info.email===email&&!S.exemplo){NV.email=email;NV.ultUpd=info.ultUpd;SNAP=new Map(Object.entries(info.snap||{}))}
+  if(info&&info.email===email&&!S.exemplo){NV.email=email;NV.ultUpd=info.ultUpd?new Date(info.ultUpd).toISOString():null;SNAP=new Map(Object.entries(info.snap||{}))}
   else{NV.email=email;const ok=await nuvemBaixarTudo();NV.vazia=!ok;if(!ok){SNAP=new Map();NV.ultUpd=null}}
   window.AAX_PORTAL={email};identificar();
   $('#login').style.display='none';const[a,b]=faixa(UI.f.periodo);UI.f.de=a;UI.f.ate=b;render();

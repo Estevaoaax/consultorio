@@ -8,6 +8,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Great+Vibes&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.50.0/dist/umd/supabase.min.js"></script>
 <style>
 :root{
   --bg:#f6f5f3; --surface:#ffffff; --surface-2:#faf9f7; --ink:#1d1f24; --ink-2:#4a4f58; --muted:#868b94; --line:#e6e3de;
@@ -231,6 +232,7 @@ textarea{min-height:80px;resize:vertical}
 .central h3{margin:0 0 8px}
 .rolar{overflow:auto;flex:1;min-height:0;padding-right:4px}
 .tabs.mini{margin-bottom:8px;flex:0 0 auto}.tabs.mini .tab{padding:7px 10px;font-size:13px}
+#login{position:fixed;inset:0;z-index:300;background:var(--bg);display:none;align-items:center;justify-content:center;padding:16px}#login .lcard{background:#fff;border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);padding:28px;width:100%;max-width:380px}#login img{display:block;width:180px;margin:0 auto 10px;mix-blend-mode:multiply}#login h2{font-size:18px;margin:6px 0 14px;text-align:center}#login .lmsg{background:var(--info-soft);color:var(--info);border-radius:10px;padding:10px 12px;font-size:14px;margin-bottom:12px}#login .llinks{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:12px;font-size:13px}#login input{width:100%}
 .troca{display:flex;align-items:center;gap:5px 6px;flex-wrap:wrap;background:var(--surface-2);border:1px solid var(--line);border-radius:12px;padding:6px;margin-bottom:10px;flex:0 0 auto}
 .troca .rot{flex:0 0 100%;font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;padding:0 4px}
 .troca .tab{border:1.5px solid var(--line);background:#fff;border-radius:999px;padding:5px 12px;font-size:13px;color:var(--ink-2);box-shadow:0 1px 2px rgba(20,20,30,.06);transition:background .12s,border-color .12s}
@@ -550,7 +552,7 @@ async function idbGravar(o){const db=await idbAbrir();await new Promise((ok,er)=
 let _tSalvar=null;
 function gravarAgora(){clearTimeout(_tSalvar);_tSalvar=null;return idbGravar(S).catch(e=>toast('Não foi possível salvar neste navegador: '+e,'bad'))}
 function salvar(){S.salvoEm=new Date().toISOString();try{localStorage.setItem(LS_KEY+'-ui',JSON.stringify({recolhido:UI.recolhido}))}catch(e){}
- clearTimeout(_tSalvar);_tSalvar=setTimeout(gravarAgora,300)}
+ clearTimeout(_tSalvar);_tSalvar=setTimeout(gravarAgora,300);if(typeof nuvemAgendar==='function')nuvemAgendar()}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'&&_tSalvar)gravarAgora()});
 async function idbGet(k){try{const db=await idbAbrir();const v=await new Promise(ok=>{const q=db.transaction('estado').objectStore('estado').get(k);q.onsuccess=()=>ok(q.result);q.onerror=()=>ok(null)});db.close();return v}catch(e){return null}}
 async function idbPut(k,o){const db=await idbAbrir();await new Promise((ok,er)=>{const t=db.transaction('estado','readwrite');const st=t.objectStore('estado');o===undefined?st.delete(k):st.put(o,k);t.oncomplete=ok;t.onerror=()=>er(t.error)});db.close()}
@@ -649,6 +651,9 @@ function identificar(){
  let q;try{q=new URLSearchParams(location.search)}catch(e){q=new URLSearchParams('')}
  const email=norm((window.AAX_PORTAL&&window.AAX_PORTAL.email)||q.get('email')||'');
  let u=email&&S.usuarios.find(x=>x.ativo!==false&&norm(x.email)===email);
+ if(typeof ONLINE!=='undefined'&&ONLINE&&MEMBRO){/* online: o perfil vem da tabela membros (só o Acesso Total altera), nunca do endereço */
+  if(!u){u=S.usuarios.find(x=>norm(x.email)===email)||S.usuarios.find(x=>!x.email&&x.perfil===MEMBRO.perfil)||null;if(u&&!u.email)u.email=email;if(!u){u={id:'u'+uid(),nome:MEMBRO.nome||email,cpf:'',email,perfil:MEMBRO.perfil,ativo:true};S.usuarios.push(u)}}
+  u.perfil=MEMBRO.perfil;UI.usuarioId=u.id;return}
  if(!u){const p=q.get('perfil');u=p&&S.usuarios.find(x=>x.ativo!==false&&x.perfil===p)}
  if(!u)u=S.usuarios.find(x=>x.perfil==='admin');
  UI.usuarioId=u.id;
@@ -968,8 +973,9 @@ function render(){
  verificar();
  $('#app').classList.toggle('recolhido',UI.recolhido);
  const m=MODULOS.find(x=>x.id===UI.view);$('#titulo').textContent=m.nome;$('#subtitulo').textContent=m.sub;
- const u=usuario();$('#quem').innerHTML=`<div><b>${esc(u.nome)}</b><span>${PERFIS_NOME[u.perfil]}</span></div><span class="avatar" title="${esc(u.nome)} · ${PERFIS_NOME[u.perfil]}">${esc(u.nome.replace(/^Dra?\.\s*/,'').replace(/[^\p{L} ]/gu,'').split(' ').filter(Boolean).map(x=>x[0]).slice(0,2).join('').toUpperCase())}</span>`;
- $('#banner').innerHTML=S.exemplo?'<b>Protótipo v4 com dados fictícios.</b> Nenhuma mensagem é enviada a números reais. Os dados ficam só neste navegador até a ligação com o portal. <b>Não cadastre pacientes reais nesta versão.</b>':'<b>Base carregada.</b> Os dados ficam neste navegador até a ligação com o portal.';
+ const u=usuario();$('#quem').innerHTML=`<div><b>${esc(u.nome)}</b><span>${PERFIS_NOME[u.perfil]}</span></div><span class="avatar" title="${esc(u.nome)} · ${PERFIS_NOME[u.perfil]}">${esc(u.nome.replace(/^Dra?\.\s*/,'').replace(/[^\p{L} ]/gu,'').split(' ').filter(Boolean).map(x=>x[0]).slice(0,2).join('').toUpperCase())}</span>${typeof ONLINE!=='undefined'&&ONLINE&&SESSAO?'<button class="btn" style="padding:5px 10px;font-size:12px" onclick="sair()">Sair</button>':''}`;
+ $('#banner').innerHTML=(typeof ONLINE!=='undefined'&&ONLINE&&NV.vazia)?(MEMBRO&&MEMBRO.perfil==='admin'?'<b>A base online ainda está vazia.</b> '+(S.exemplo?'Este navegador está com a base de exemplo: carregue a base real (Usuários e acessos › Restaurar de um arquivo, ou a carga do AIO) e depois clique em <b>Enviar base para a nuvem</b>.':'<button class="btn pri" onclick="enviarBaseNuvem()">Enviar base deste navegador para a nuvem</button>'):'<b>A base online ainda está vazia.</b> O Estevão vai carregar os dados em breve. Por enquanto você vê a base de exemplo.'):S.exemplo?'<b>Protótipo v4 com dados fictícios.</b> Nenhuma mensagem é enviada a números reais. Os dados ficam só neste navegador até a ligação com o portal. <b>Não cadastre pacientes reais nesta versão.</b>':(typeof ONLINE!=='undefined'&&ONLINE)?'':'<b>Base carregada.</b> Arquivo aberto direto do computador: os dados ficam só neste navegador.';
+ $('#banner').style.display=$('#banner').innerHTML?'':'none';
  $('#ptexto').innerHTML=(S.exemplo?'Protótipo v4 · <b>dados fictícios de exemplo</b> · ':'')+'Desenvolvido por AAX Consultores';
  renderNav();renderFiltros();renderView();renderRodape();salvar();
 }
@@ -986,8 +992,9 @@ function badge(id){
 function renderRodape(){
  const c=S.whats.conectado;
  $('#rodape').innerHTML=`<span><b>Desenvolvido por AAX Consultores</b></span>
- <span><span class="dot" style="background:${S.exemplo?'var(--warn)':'var(--ok)'}"></span>${S.exemplo?'Base de exemplo v4 (fictícia) · criada em '+fmtDH(S.criadoEm):'Carga inicial em '+fmtDH(S.carga.em)}</span>
+ <span><span class="dot" style="background:${S.exemplo?'var(--warn)':'var(--ok)'}"></span>${S.exemplo?'Base de exemplo v4 (fictícia) · criada em '+fmtDH(S.criadoEm):(S.carga&&S.carga.em?'Carga inicial em '+fmtDH(S.carga.em):'Base real')}</span>
  <span><span class="dot" style="background:var(--ok)"></span>Salva neste navegador às ${S.salvoEm?fmtDH(S.salvoEm):'—'}</span>
+ ${typeof ONLINE!=='undefined'&&ONLINE&&SESSAO?`<span><span class="dot" style="background:${NV.erro?'var(--bad)':NV.vazia?'var(--warn)':'var(--ok)'}"></span>${NV.prog?esc(NV.prog):NV.erro?'Base online: sem conexão, as alterações sobem quando voltar ('+esc(NV.erro.slice(0,60))+')':NV.vazia?'Base online vazia':'Base online sincronizada às '+(NV.okEm?fmtDH(NV.okEm).slice(6):'—')}</span>`:''}
  <span><span class="dot" style="background:var(--accent)"></span>Pendências verificadas às ${ASS.em?fmtDH(ASS.em).slice(6):'—'}</span>
  <span><span class="dot" style="background:${assistido()||c?'var(--ok)':'var(--off)'}"></span>WhatsApp: ${assistido()?'envio assistido (sem custo)':c?'API conectada (simulação)':'API não conectada'}</span>
  ${S.exemplo&&ehAdmin()?'<button class="lnk" onclick="restaurar()">Restaurar dados de exemplo</button>':''}`;
@@ -2346,7 +2353,7 @@ function vUsuarios(v){const ed=edita('usuarios');
   <td data-l="E-mail"><input ${ed?'':'disabled'} type="email" value="${esc(u.email)}" placeholder="definir" onchange="setUsr('${u.id}','email',this.value.trim())"></td>
   <td data-l="Perfil">${adm?'<b>Acesso Total</b>':`<select ${ed?'':'disabled'} onchange="setUsr('${u.id}','perfil',this.value)">${opt('medica',PERFIS_NOME.medica,u.perfil)}${opt('secretaria',PERFIS_NOME.secretaria,u.perfil)}</select>`}</td>
   <td data-l="Ativo">${adm?'':`<label class="sw" style="margin:0"><input type="checkbox" ${u.ativo!==false?'checked':''} ${ed?'':'disabled'} onchange="setUsr('${u.id}','ativo',this.checked)"><span></span></label>`}</td></tr>`}).join('')}</tbody></table></div>
-  <p class="fraco"><b>Trava de publicação:</b> depois de publicado, entre os administradores da AAX só o Estevão acessa este sistema. Além dele, só entram os e-mails cadastrados aqui.</p></div>
+  <p class="fraco"><b>Como a pessoa entra:</b> cadastre aqui o e-mail dela. Ela abre o endereço do sistema, clica em <b>Primeiro acesso: criar minha senha</b>, confirma pelo e-mail recebido e passa a entrar com e-mail e senha. Só entram os e-mails cadastrados e ativos nesta tabela; a senha é só dela.</p></div>
  <div class="card"><h3>Perfis fixos</h3><div class="tw"><table class="tbl"><thead><tr><th>Perfil</th><th>O que pode</th></tr></thead><tbody>${Object.keys(PERFIS_NOME).map(p=>`<tr><td><b>${PERFIS_NOME[p]}</b></td><td>${DESC_PERFIS[p]}</td></tr>`).join('')}</tbody></table></div>
   <div class="sec">Acesso por tela</div><div class="tw"><table class="tbl"><thead><tr><th>Tela</th>${Object.keys(PERFIS_NOME).map(p=>`<th>${PERFIS_NOME[p]}</th>`).join('')}</tr></thead><tbody>${MODULOS.map(m=>`<tr><td>${m.nome}</td>${Object.keys(PERFIS_NOME).map(p=>`<td>${NIVEIS[PERFIS_FIXOS[p][m.id]]}</td>`).join('')}</tr>`).join('')}</tbody></table></div></div></div>
  ${cardBackup()}
@@ -2368,13 +2375,13 @@ function setUsr(id,k,v){const u=S.usuarios.find(x=>x.id===id);
  if(k==='cpf'&&v&&!cpfValido(v)){toast('CPF inválido.','warn');return render()}
  if(k==='cpf'&&v&&S.usuarios.some(x=>x.id!==id&&x.cpf===v)){toast('CPF já usado por outro usuário.','warn');return render()}
  logar('Acessos',u.nome+': '+({cpf:'CPF',email:'e-mail',perfil:'perfil',ativo:'situação'}[k])+' alterado para '+(k==='perfil'?PERFIS_NOME[v]:k==='ativo'?(v?'ativo':'inativo'):k==='cpf'?(v?'***.'+v.slice(3,6)+'.'+v.slice(6,9)+'-**':'vazio'):v));
- u[k]=v;render();toast('Usuário atualizado.','ok')}
-function novoUsuario(){modal('Novo usuário',`<div class="erros" id="nu-err"></div><div class="campo"><label>Nome completo <span class="ob">*</span></label><input id="nu-n"></div><div class="campo mt"><label>CPF <span class="ob">*</span></label><input id="nu-c" inputmode="numeric" onblur="this.value=fmtCPF(this.value)"></div><div class="campo mt"><label>E-mail de login no portal <span class="ob">*</span></label><input id="nu-e" type="email"></div><div class="campo mt"><label>Perfil</label><select id="nu-p">${opt('secretaria',PERFIS_NOME.secretaria,'secretaria')}${opt('medica',PERFIS_NOME.medica)}</select></div><div class="aviso mt"><b>Oriente a pessoa:</b> nunca compartilhar a senha. Toda modificação fica registrada com o usuário que entrou.</div>`,
+ const antigo=u.email;u[k]=v;render();toast('Usuário atualizado.','ok');if(typeof membroSync==='function')membroSync(u,k==='email'?antigo:null)}
+function novoUsuario(){modal('Novo usuário',`<div class="erros" id="nu-err"></div><div class="campo"><label>Nome completo <span class="ob">*</span></label><input id="nu-n"></div><div class="campo mt"><label>CPF <span class="ob">*</span></label><input id="nu-c" inputmode="numeric" onblur="this.value=fmtCPF(this.value)"></div><div class="campo mt"><label>E-mail de login <span class="ob">*</span></label><input id="nu-e" type="email"></div><div class="campo mt"><label>Perfil</label><select id="nu-p">${opt('secretaria',PERFIS_NOME.secretaria,'secretaria')}${opt('medica',PERFIS_NOME.medica)}</select></div><div class="aviso mt"><b>Oriente a pessoa:</b> nunca compartilhar a senha. Toda modificação fica registrada com o usuário que entrou.</div>`,
  [{txt:'Cancelar'},{txt:'Incluir',cls:'pri',fn:el=>{const n=el.querySelector('#nu-n').value.trim().replace(/\s+/g,' '),c=digitos(el.querySelector('#nu-c').value),e=el.querySelector('#nu-e').value.trim();const er=[];
   if(n.split(' ').length<2)er.push('Informe o nome completo.');if(!cpfValido(c))er.push('Informe um CPF válido.');else if(S.usuarios.some(x=>x.cpf===c))er.push('CPF já cadastrado.');
   if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e))er.push('Informe um e-mail válido.');else if(S.usuarios.some(x=>norm(x.email)===norm(e)))er.push('E-mail já cadastrado.');
   if(er.length){const b=el.querySelector('#nu-err');b.innerHTML=er.map(esc).join('<br>');b.style.display='block';return false}
-  const p=el.querySelector('#nu-p').value;S.usuarios.push({id:'u'+uid(),nome:n,cpf:c,email:e,perfil:p,ativo:true});logar('Acessos','Novo usuário: '+n+' ('+PERFIS_NOME[p]+')');render();toast('Usuário incluído.','ok')}}])}
+  const p=el.querySelector('#nu-p').value;const nu={id:'u'+uid(),nome:n,cpf:c,email:e,perfil:p,ativo:true};S.usuarios.push(nu);if(typeof membroSync==='function')membroSync(nu);logar('Acessos','Novo usuário: '+n+' ('+PERFIS_NOME[p]+')');render();toast('Usuário incluído.','ok')}}])}
 function exportarLog(){if(!window.XLSX)return toast('Biblioteca de Excel não carregou (sem internet?).','warn');
  const rows=S.log.map(x=>({'Data':fmtD(diaLocal(x.quando)),'Hora':fmtDH(x.quando).slice(6),'Usuário':x.nome,'Perfil':PERFIS_NOME[x.perfil]||'','Área':x.acao,'O que foi feito':x.detalhe}));
  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rows),'Alteracoes');XLSX.writeFile(wb,'registro-de-alteracoes.xlsx')}
@@ -2409,7 +2416,142 @@ window.addEventListener('beforeprint',()=>{$('#plogo').src=$('#logoimg').src});
 setInterval(()=>{if(!S)return;const antes=ASS.itens.filter(x=>x.g==='fazer').length;verificar();renderNav();renderRodape();if(UI.view==='painel'&&!document.querySelector('.mback'))renderView();
  const depois=ASS.itens.filter(x=>x.g==='fazer').length;if(depois>antes)toast((depois-antes)+' nova(s) pendência(s) no Painel de gestão.','warn')},5*60e3);
 
-carregar().then(()=>{const[a,b]=faixa(UI.f.periodo);UI.f.de=a;UI.f.ate=b;render();if(bkpPendente())setTimeout(()=>fazerBackup(false),3000)});
+
+/* =================== Base online (Supabase pessoal do Estevão, desde 07/12/2026) ===================
+   Na versão publicada (https), cada pessoa entra com e-mail e senha. Quem pode entrar e com qual perfil fica na tabela "membros"
+   (só o Acesso Total altera). Os dados ficam na tabela "registros": cada paciente, consulta, mensagem etc. é uma linha.
+   O navegador guarda uma cópia (abre rápido e funciona sem internet por um tempo); a cada alteração o sistema envia só o que mudou
+   e, a cada 20 segundos, busca o que os outros mudaram. Aberto direto do computador (file://), o sistema segue só local, como antes.
+   A chave abaixo é a pública do projeto (feita para ficar no navegador): sem login e sem estar em "membros", nada é lido nem gravado. */
+const NUVEM={url:'https://rrlaosnhxdptvyysykbi.supabase.co',chave:'sb_publishable_ivFYclbNTOS6_77AGVC0bA_9JzI_DCM'};
+const ONLINE=location.protocol==='https:'&&!!window.supabase;
+const NAO_SYNC=new Set(['versao','exemplo','salvoEm','perfis']);
+let SB=null,SESSAO=null,MEMBRO=null,SNAP=new Map();
+let NV={sujo:true,ultUpd:null,email:'',rodando:false,de_novo:false,erro:'',okEm:null,vazia:false,prog:''};
+function hashTxt(s){let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619)}return(h>>>0).toString(36)+s.length.toString(36)}
+const itemId=x=>x&&x.id!=null?String(x.id):'h'+hashTxt(JSON.stringify(x));
+function linhasLocais(){const m=new Map();
+ for(const k of Object.keys(S)){if(NAO_SYNC.has(k))continue;const v=S[k];
+  if(Array.isArray(v))for(const x of v){const id=itemId(x);m.set(k+'|'+id,{col:k,id,obj:x})}
+  else m.set('_obj|'+k,{col:'_obj',id:k,obj:v===undefined?null:v})}
+ return m}
+async function nvGuardar(){await idbPut('nuvem',{email:NV.email,ultUpd:NV.ultUpd,snap:Object.fromEntries(SNAP)}).catch(()=>{})}
+/* envia só o que mudou desde o último envio (comparação por assinatura de cada linha) */
+async function nuvemEnviar(rotulo){const L=linhasLocais();const up=[];
+ for(const [k,r] of L){const h=hashTxt(JSON.stringify(r.obj));if(SNAP.get(k)!==h)up.push({col:r.col,id:r.id,dados:r.obj,apagado:false,_k:k,_h:h})}
+ for(const k of SNAP.keys())if(!L.has(k)){const i=k.indexOf('|');up.push({col:k.slice(0,i),id:k.slice(i+1),dados:null,apagado:true,_k:k,_h:null})}
+ for(let i=0;i<up.length;i+=250){const lote=up.slice(i,i+250);
+  if(rotulo){NV.prog=rotulo+' '+Math.min(i+250,up.length)+' de '+up.length;try{renderRodape()}catch(e){}}
+  const{error}=await SB.from('registros').upsert(lote.map(({_k,_h,...r})=>r),{onConflict:'col,id',returning:'minimal'});if(error)throw error;
+  lote.forEach(r=>r._h==null?SNAP.delete(r._k):SNAP.set(r._k,r._h))}
+ NV.prog='';return up.length}
+async function nuvemLer(desde,rotulo){const rows=[];let de=0;const P=500;
+ for(;;){let q=SB.from('registros').select('col,id,dados,apagado,upd').order('upd',{ascending:true}).order('col').order('id').range(de,de+P-1);
+  if(desde)q=q.gt('upd',desde);const{data,error}=await q;if(error)throw error;rows.push(...data);
+  if(rotulo){NV.prog=rotulo+' '+rows.length;try{renderRodape()}catch(e){}}if(data.length<P)break;de+=P}
+ NV.prog='';return rows}
+/* aplica linhas vindas da nuvem; o que foi alterado aqui e ainda não subiu é mantido (sobe no próximo envio) */
+function nuvemAplicar(rows){let n=0;const L=linhasLocais();
+ for(const r of rows){if(!NV.ultUpd||r.upd>NV.ultUpd)NV.ultUpd=r.upd;const k=r.col+'|'+r.id,loc=L.get(k);
+  if(loc&&SNAP.get(k)!==hashTxt(JSON.stringify(loc.obj)))continue;
+  if(r.col==='_obj'){if(r.apagado){delete S[r.id];SNAP.delete(k)}else{const a=S[r.id],b=r.dados;
+    if(a&&b&&typeof a==='object'&&typeof b==='object'&&!Array.isArray(a)&&!Array.isArray(b)){for(const x of Object.keys(a))delete a[x];Object.assign(a,b)}else S[r.id]=b;
+    SNAP.set(k,hashTxt(JSON.stringify(S[r.id])))}n++;continue}
+  const arr=S[r.col]=Array.isArray(S[r.col])?S[r.col]:[];const i=loc?arr.indexOf(loc.obj):-1;
+  if(r.apagado){if(i>=0)arr.splice(i,1);SNAP.delete(k)}
+  else{if(i>=0){const o=arr[i];for(const x of Object.keys(o))delete o[x];Object.assign(o,r.dados);SNAP.set(k,hashTxt(JSON.stringify(o)))}
+   else{arr.push(r.dados);SNAP.set(k,hashTxt(JSON.stringify(r.dados)))}}n++}
+ if(n&&Array.isArray(S.log))S.log.sort((a,b)=>(b.quando||'').localeCompare(a.quando||''));
+ return n}
+/* troca de dados com a nuvem: primeiro sobe o que mudou aqui, depois baixa o que os outros mudaram */
+async function nuvemSync(){if(!ONLINE||!SESSAO||!MEMBRO||NV.vazia)return;if(NV.rodando){NV.de_novo=true;return}
+ NV.rodando=true;let mudou=0;
+ try{if(NV.sujo){NV.sujo=false;try{await nuvemEnviar()}catch(e){NV.sujo=true;throw e}}
+  if(!document.querySelector('.mback')){const desde=NV.ultUpd?new Date(new Date(NV.ultUpd).getTime()-60e3).toISOString():null;
+   mudou=nuvemAplicar(await nuvemLer(desde))}
+  NV.erro='';NV.okEm=new Date().toISOString();await nvGuardar();if(mudou)await gravarAgora();
+ }catch(e){NV.erro=(e&&e.message)||String(e)}
+ NV.rodando=false;
+ if(mudou&&!document.querySelector('.mback'))render();else renderRodape();
+ if(NV.de_novo){NV.de_novo=false;setTimeout(nuvemSync,500)}}
+let _tNuvem=null;function nuvemAgendar(){if(!ONLINE)return;NV.sujo=true;if(!SESSAO)return;clearTimeout(_tNuvem);_tNuvem=setTimeout(nuvemSync,1500)}
+/* primeira carga deste navegador: a base vem inteira da nuvem */
+async function nuvemBaixarTudo(){const rows=await nuvemLer(null,'Baixando a base online…');
+ const vivos=rows.filter(r=>!r.apagado);if(!vivos.length)return false;
+ if(S&&!S.exemplo){try{await fazerBackup(true)}catch(e){}}
+ const novo={versao:VERSAO,exemplo:false,salvoEm:null};SNAP=new Map();NV.ultUpd=null;
+ for(const r of rows){if(!NV.ultUpd||r.upd>NV.ultUpd)NV.ultUpd=r.upd;if(r.apagado)continue;
+  if(r.col==='_obj')novo[r.id]=r.dados;else(novo[r.col]=novo[r.col]||[]).push(r.dados)}
+ S=novo;
+ for(const k of['pacientes','ags','espera','mensagens','conversas','usuarios','convenios','tipos','formas','log'])if(!Array.isArray(S[k]))S[k]=[];
+ for(const k of['config','slots','precos','whats','modelos'])if(!S[k])S[k]=k==='config'?configPadrao():{};
+ S.log.sort((a,b)=>(b.quando||'').localeCompare(a.quando||''));
+ for(const [k,r] of linhasLocais())SNAP.set(k,hashTxt(JSON.stringify(r.obj)));migrar();NV.sujo=true;
+ await gravarAgora();await nvGuardar();return true}
+/* o Acesso Total envia, uma única vez, a base deste navegador para a nuvem vazia */
+async function enviarBaseNuvem(){if(!MEMBRO||MEMBRO.perfil!=='admin')return;
+ if(S.exemplo)return toast('Este navegador está com a base de exemplo. Carregue a base real (Restaurar um backup ou carga do AIO) antes de enviar.','warn');
+ const{count,error}=await SB.from('registros').select('id',{count:'exact',head:true});if(error)return toast('Não foi possível consultar a nuvem: '+error.message,'bad');
+ if(count)return toast('A base online já tem dados. O envio inicial só vale para a base vazia.','warn');
+ confirmar('Enviar base para a nuvem',`Enviar a base deste navegador (<b>${S.pacientes.length} pacientes</b>, ${S.ags.length} consultas) para a base online? Depois disso, todos que entrarem passam a ver e alterar esta mesma base.`,'Enviar',async()=>{
+  NV.rodando=true;try{SNAP=new Map();logar('Base online','Base enviada para a nuvem ('+S.pacientes.length+' pacientes)');const n=await nuvemEnviar('Enviando');
+   NV.vazia=false;NV.rodando=false;await nvGuardar();await nuvemSync();toast('Base enviada para a nuvem: '+n+' registros.','ok')}
+  catch(e){NV.rodando=false;NV.prog='';toast('Envio interrompido: '+e.message+'. Clique de novo para continuar de onde parou.','bad');renderRodape()}
+  render()})}
+/* tabela "membros": o que o Acesso Total muda na tela de acessos vale para o login */
+async function membroSync(u,emailAntigo){if(!ONLINE||!MEMBRO||MEMBRO.perfil!=='admin'||!u)return;
+ try{const e=norm(u.email||'');
+  if(emailAntigo&&norm(emailAntigo)!==e&&norm(emailAntigo)!==NV.email)await SB.from('membros').update({ativo:false}).eq('email',norm(emailAntigo));
+  if(e){const{error}=await SB.from('membros').upsert({email:e,nome:u.nome,perfil:u.perfil,ativo:u.ativo!==false||e===NV.email},{onConflict:'email'});if(error)throw error}
+ }catch(err){toast('Login não atualizado na nuvem: '+err.message,'bad')}}
+/* ---------- tela de entrada ---------- */
+function telaLogin(modo,msg){let w=$('#login');if(!w){w=document.createElement('div');w.id='login';document.body.appendChild(w)}
+ const logo=$('#logoimg')?$('#logoimg').src:'';
+ const tit={entrar:'Entrar',criar:'Primeiro acesso: criar minha senha',esqueci:'Esqueci a senha',nova:'Definir nova senha',espera:'Carregando…'}[modo];
+ w.innerHTML=`<div class="lcard">${logo?`<img src="${logo}" alt="Dra Juliana Lacerda · Pediatra">`:''}<h2>${tit}</h2>${msg?`<div class="lmsg">${msg}</div>`:''}
+  ${modo==='espera'?'':`<form onsubmit="return loginEnviar('${modo}',this)">
+   ${modo!=='nova'?'<div class="campo"><label>E-mail</label><input name="e" type="email" autocomplete="username" required></div>':''}
+   ${modo!=='esqueci'?`<div class="campo mt"><label>${modo==='entrar'?'Senha':'Nova senha (mínimo 8 caracteres)'}</label><input name="s" type="password" autocomplete="${modo==='entrar'?'current-password':'new-password'}" minlength="${modo==='entrar'?1:8}" required></div>`:''}
+   <button class="btn pri" type="submit" style="width:100%;margin-top:16px">${{entrar:'Entrar',criar:'Criar senha',esqueci:'Enviar link por e-mail',nova:'Salvar nova senha'}[modo]}</button></form>
+   <div class="llinks">${modo==='entrar'?`<a href="#" onclick="telaLogin('criar');return false">Primeiro acesso: criar minha senha</a><a href="#" onclick="telaLogin('esqueci');return false">Esqueci a senha</a>`:modo!=='nova'?`<a href="#" onclick="telaLogin('entrar');return false">Voltar para entrar</a>`:''}</div>
+   <p class="fraco" style="margin-top:14px">Nunca compartilhe sua senha. Toda alteração fica registrada com o usuário que entrou.</p>`}</div>`;
+ w.style.display='flex'}
+async function loginEnviar(modo,f){const e=f.e?f.e.value.trim().toLowerCase():'',s=f.s?f.s.value:'';const bt=f.querySelector('button');bt.disabled=true;
+ const destino=location.origin+location.pathname;let r;
+ try{if(modo==='entrar'){r=await SB.auth.signInWithPassword({email:e,password:s});if(r.error)throw r.error}
+  else if(modo==='criar'){r=await SB.auth.signUp({email:e,password:s,options:{emailRedirectTo:destino}});if(r.error)throw r.error;
+   if(!r.data.session)telaLogin('entrar','Enviamos um e-mail de confirmação para <b>'+esc(e)+'</b>. Abra o e-mail, clique no link e depois entre aqui com o e-mail e a senha que você criou.')}
+  else if(modo==='esqueci'){r=await SB.auth.resetPasswordForEmail(e,{redirectTo:destino});if(r.error)throw r.error;telaLogin('entrar','Se o e-mail estiver cadastrado, chega um link para criar uma nova senha.')}
+  else if(modo==='nova'){r=await SB.auth.updateUser({password:s});if(r.error)throw r.error;toast('Senha alterada.','ok');history.replaceState(null,'',destino);entrarNoSistema(SESSAO)}
+ }catch(err){const m=String(err.message||err);
+  const pt=/Invalid login/i.test(m)?'E-mail ou senha incorretos.':/not confirmed/i.test(m)?'E-mail ainda não confirmado: abra o link enviado para o seu e-mail.':/already registered/i.test(m)?'Este e-mail já tem senha. Use "Entrar" ou "Esqueci a senha".':/rate limit|security purposes/i.test(m)?'Muitas tentativas seguidas. Aguarde alguns minutos.':m;
+  const box=$('#login .lmsg');if(box)box.innerHTML=esc(pt);else telaLogin(modo,esc(pt))}
+ bt.disabled=false;return false}
+async function sair(){try{await nuvemSync()}catch(e){}await SB.auth.signOut();SESSAO=null;MEMBRO=null;telaLogin('entrar','Você saiu do sistema.')}
+let _entrando=false;
+async function entrarNoSistema(sessao){if(_entrando)return;_entrando=true;SESSAO=sessao;telaLogin('espera');
+ try{const email=norm(sessao.user.email||'');
+  const{data,error}=await SB.from('membros').select('email,nome,perfil,ativo').eq('email',email).maybeSingle();if(error)throw error;
+  if(!data||!data.ativo){_entrando=false;await SB.auth.signOut();SESSAO=null;return telaLogin('entrar','O e-mail <b>'+esc(email)+'</b> não está liberado para este sistema. Peça ao Estevão para cadastrá-lo em Usuários e acessos.')}
+  MEMBRO=data;const info=await idbGet('nuvem');
+  if(info&&info.email===email&&!S.exemplo){NV.email=email;NV.ultUpd=info.ultUpd;SNAP=new Map(Object.entries(info.snap||{}))}
+  else{NV.email=email;const ok=await nuvemBaixarTudo();NV.vazia=!ok;if(!ok){SNAP=new Map();NV.ultUpd=null}}
+  window.AAX_PORTAL={email};identificar();
+  $('#login').style.display='none';const[a,b]=faixa(UI.f.periodo);UI.f.de=a;UI.f.ate=b;render();
+  if(!NV.vazia)nuvemSync();if(bkpPendente())setTimeout(()=>fazerBackup(false),3000);
+ }catch(err){telaLogin('entrar','Não foi possível abrir a base online: '+esc(err.message||String(err))+'. Verifique a internet e tente de novo.')}
+ _entrando=false}
+async function iniciarNuvem(){telaLogin('espera');
+ SB=window.supabase.createClient(NUVEM.url,NUVEM.chave,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
+ let recuperando=false;
+ SB.auth.onAuthStateChange((ev,sessao)=>{if(ev==='PASSWORD_RECOVERY'){recuperando=true;SESSAO=sessao;telaLogin('nova','Crie a nova senha.');return}
+  if(ev==='SIGNED_IN'&&sessao&&!SESSAO&&!recuperando)setTimeout(()=>entrarNoSistema(sessao),0);
+  if(ev==='TOKEN_REFRESHED'&&sessao)SESSAO=sessao});
+ const{data}=await SB.auth.getSession();
+ if(data.session&&!recuperando&&!/type=recovery/.test(location.hash))entrarNoSistema(data.session);else if(!recuperando)telaLogin('entrar');
+ setInterval(()=>{if(SESSAO&&MEMBRO&&!document.hidden)nuvemSync()},20e3);
+ document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&SESSAO&&MEMBRO)nuvemSync()})}
+carregar().then(()=>{if(ONLINE)return iniciarNuvem();const[a,b]=faixa(UI.f.periodo);UI.f.de=a;UI.f.ate=b;render();if(bkpPendente())setTimeout(()=>fazerBackup(false),3000)});
 </script>
 </body>
 </html>

@@ -977,7 +977,7 @@ function render(){
  verificar();
  $('#app').classList.toggle('recolhido',UI.recolhido);
  const m=MODULOS.find(x=>x.id===UI.view);$('#titulo').textContent=m.nome;$('#subtitulo').textContent=m.sub;
- const u=usuario();$('#quem').innerHTML=`<div><b>${esc(u.nome)}</b><span>${PERFIS_NOME[u.perfil]}</span></div><span class="avatar" title="${esc(u.nome)} · ${PERFIS_NOME[u.perfil]}">${esc(u.nome.replace(/^Dra?\.\s*/,'').replace(/[^\p{L} ]/gu,'').split(' ').filter(Boolean).map(x=>x[0]).slice(0,2).join('').toUpperCase())}</span>${typeof ONLINE!=='undefined'&&ONLINE&&SESSAO?'<button class="btn" style="padding:5px 10px;font-size:12px" onclick="sair()">Sair</button>':''}`;
+ const u=usuario();$('#quem').innerHTML=`<button class="btn tut-btn${typeof TUT!=='undefined'&&TUT.on?' on':''}" onclick="tutAlternar()" title="Liga o guia: passe o mouse em qualquer item para aprender. Nada é alterado.">Modo tutorial</button><div><b>${esc(u.nome)}</b><span>${PERFIS_NOME[u.perfil]}</span></div><span class="avatar" title="${esc(u.nome)} · ${PERFIS_NOME[u.perfil]}">${esc(u.nome.replace(/^Dra?\.\s*/,'').replace(/[^\p{L} ]/gu,'').split(' ').filter(Boolean).map(x=>x[0]).slice(0,2).join('').toUpperCase())}</span>${typeof ONLINE!=='undefined'&&ONLINE&&SESSAO?'<button class="btn" style="padding:5px 10px;font-size:12px" onclick="sair()">Sair</button>':''}`;
  $('#banner').innerHTML=(typeof ONLINE!=='undefined'&&ONLINE&&NV.vazia)?(MEMBRO&&MEMBRO.perfil==='admin'?'<b>A base online ainda está vazia.</b> '+(S.exemplo?'Este navegador está com a base de exemplo: carregue a base real (Usuários e acessos › Restaurar de um arquivo, ou a carga do AIO) e depois clique em <b>Enviar base para a nuvem</b>.':'<button class="btn pri" onclick="enviarBaseNuvem()">Enviar base deste navegador para a nuvem</button>'):'<b>A base online ainda está vazia.</b> O Estevão vai carregar os dados em breve. Por enquanto você vê a base de exemplo.'):S.exemplo?'<b>Protótipo v4 com dados fictícios.</b> Nenhuma mensagem é enviada a números reais. Os dados ficam só neste navegador até a ligação com o portal. <b>Não cadastre pacientes reais nesta versão.</b>':(typeof ONLINE!=='undefined'&&ONLINE)?'':'<b>Base carregada.</b> Arquivo aberto direto do computador: os dados ficam só neste navegador.';
  $('#banner').style.display=$('#banner').innerHTML?'':'none';
  $('#ptexto').innerHTML=(S.exemplo?'Protótipo v4 · <b>dados fictícios de exemplo</b> · ':'')+'Desenvolvido por AAX Consultores · Direitos reservados';
@@ -1341,7 +1341,7 @@ function marcarChegada(id){const a=S.ags.find(x=>x.id===id);if(!a||a.chegouEm)re
 function desfazerChegada(id){const a=S.ags.find(x=>x.id===id);if(!a)return;
  confirmar('Desfazer chegada','Apagar a marcação de chegada de <b>'+esc((pacDe(a.pacienteId)||{}).nome)+'</b>?','Desfazer',()=>{delete a.chegouEm;delete a.chegouPor;delete a.inicioEm;hist(a,'Marcação de chegada desfeita.');fecharTodos();render()})}
 /* a médica abrir o prontuário da consulta de hoje de quem chegou = início da consulta: o cronômetro para */
-function iniciarEspera(a){if(!a||!a.chegouEm||a.inicioEm||a.data!==hoje()||usuario().perfil!=='medica')return;
+function iniciarEspera(a){if(typeof TUT!=='undefined'&&TUT.on)return;if(!a||!a.chegouEm||a.inicioEm||a.data!==hoje()||usuario().perfil!=='medica')return;
  a.inicioEm=new Date().toISOString();hist(a,'Consulta iniciada após '+txtMin(minEspera(a))+' de espera.');salvar()}
 /* atualiza os cronômetros na tela a cada 15 segundos, sem redesenhar a agenda */
 setInterval(()=>document.querySelectorAll('[data-chegou]').forEach(el=>{const m=Math.max(0,Math.floor((Date.now()-new Date(el.dataset.chegou))/60000));
@@ -2634,6 +2634,346 @@ async function iniciarNuvem(){telaLogin('espera');
  setInterval(()=>{if(SESSAO&&MEMBRO&&!document.hidden)nuvemSync()},10e3);
  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&SESSAO&&MEMBRO)nuvemSync()})}
 carregar().then(()=>{if(ONLINE)return iniciarNuvem();const[a,b]=faixa(UI.f.periodo);UI.f.de=a;UI.f.ate=b;render();if(bkpPendente())setTimeout(()=>fazerBackup(false),3000)});
+</script>
+<style>
+/* ===== Modo tutorial ===== */
+.tut-btn{padding:5px 10px;font-size:12px;border-color:var(--accent);color:var(--accent);white-space:nowrap}
+.tut-btn.on{background:var(--accent);color:#fff}
+body.tutorial .view [class]:hover{cursor:help}
+.tut-alvo{outline:2px dashed var(--accent)!important;outline-offset:2px;border-radius:6px}
+#tut-pop{position:fixed;z-index:9999;width:380px;max-width:calc(100vw - 24px);max-height:72vh;overflow:auto;background:#fff;border:1px solid var(--line);border-radius:14px;box-shadow:0 16px 42px rgba(20,40,40,.26);font-size:13px;line-height:1.45;display:none;color:var(--ink)}
+#tut-pop .tp-cab{padding:12px 14px 10px;background:var(--accent);color:#fff;border-radius:14px 14px 0 0}
+#tut-pop .tp-cab small{display:block;font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;opacity:.85}
+#tut-pop .tp-cab b{font-size:15px}
+#tut-pop .tp-corpo{padding:10px 14px 12px}
+#tut-pop .tp-s{margin-top:8px}
+#tut-pop .tp-s h5{margin:0 0 2px;font-size:10.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--accent)}
+#tut-pop .tp-s.cuid h5{color:var(--warn)}
+#tut-pop .tp-s p{margin:0}
+#tut-pop .tp-agora{margin-top:10px;padding:7px 9px;background:var(--surface-2);border-radius:8px;font-size:12px}
+#tut-pop .tp-pe{margin-top:10px;font-size:11px;color:var(--muted)}
+#tut-pop.fixo{border:2px solid var(--accent)}
+#tut-barra{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:9998;background:#1f2b2b;color:#fff;border-radius:99px;padding:8px 10px 8px 18px;display:none;align-items:center;gap:12px;font-size:13px;box-shadow:0 8px 24px rgba(0,0,0,.28);max-width:calc(100vw - 24px)}
+#tut-barra .btn{background:#fff;color:#1f2b2b;border:0;padding:6px 12px;font-size:12px}
+body.tutorial #tut-barra{display:flex}
+.tut-intro{border:2px solid var(--accent);background:var(--accent-soft,#eef6f5);border-radius:12px;padding:12px 16px;margin-bottom:14px;font-size:13px}
+.tut-intro b.t{display:block;font-size:15px;margin-bottom:4px;color:var(--accent)}
+.tut-intro ol{margin:6px 0 0;padding-left:20px}.tut-intro li{margin:2px 0}
+@media(max-width:700px){#tut-pop{left:8px!important;right:8px;bottom:70px;top:auto!important;width:auto;max-height:55vh}#tut-barra{font-size:12px;border-radius:14px;bottom:8px}.tut-btn{font-size:11px;padding:4px 8px}}
+@media print{#tut-pop,#tut-barra,.tut-intro,.tut-btn{display:none!important}}
+</style>
+<div id="tut-pop" role="dialog" aria-live="polite"></div>
+<div id="tut-barra"><span><b>Modo tutorial</b> · nada pode ser alterado. Passe o mouse (ou toque) em qualquer campo, título ou botão. Clique para fixar a explicação.</span><button class="btn" onclick="tutAlternar()">Sair do tutorial</button></div>
+<script>
+/* =================== MODO TUTORIAL (pedido do Estevão, 07/12/2026) ===================
+   Liga pelo botão ao lado do nome do usuário. Com ele ligado:
+   - toda edição fica bloqueada (cliques em ações, digitação, seleção, envio);
+   - navegar entre telas, abas, dias e filtros continua livre, e as janelas abrem só para leitura;
+   - ao passar o mouse (ou tocar) num campo, título, indicador ou botão, abre a explicação:
+     o que é, de onde vem, cuidados, conceito e um exemplo, com o valor que está na tela agora.
+   O conteúdo segue as regras do próprio sistema. Nada aqui altera dados. */
+const TUT={on:false,fixo:null,alvo:null};
+const TUT_TELAS={
+ painel:['Painel de gestão','É a central do dia: o sistema lê a agenda, os cadastros e o prontuário e transforma tudo em uma lista do que fazer agora, com o botão da ação ao lado.',['Abra o painel ao chegar e ao voltar do almoço.','Zere a lista "Fazer agora" de cima para baixo: confirmações, remarcações, desfechos e pagamentos.','Olhe as abas "Sem marcar há 6 meses" e "Aniversariantes": é ali que nascem consultas novas.','Confira os indicadores e a meta do mês: farol vermelho pede ação.'],'Painel vazio é sinal de trabalho em dia, não de sistema parado.'],
+ financeiro:['Gestão financeira','Mostra quanto o consultório faturou, recebeu e tem a receber no período dos filtros. Os números vêm das consultas da agenda e dos pagamentos lançados.',['Escolha o período nos filtros da barra lateral.','Compare Faturamento previsto com Recebido.','Resolva a lista "A receber": cada linha é um atendimento sem pagamento lançado.'],'Só aparece para quem tem acesso ao financeiro (a secretária não vê esta tela).'],
+ agenda:['Agenda','Onde as consultas são marcadas, confirmadas, remarcadas e acompanhadas no dia. Cada horário tem uma vaga normal e uma vaga de encaixe.',['Use Dia para o atendimento de hoje e Semana para enxergar a ocupação.','Clique em um horário livre para agendar.','Marque "Chegou" quando o paciente entrar na clínica.','Acompanhe a aba Remarcações: nenhuma família pode ficar sem resposta.'],'As cores contam a história: azul marcado, verde confirmado, amarelo pediu para remarcar, vermelho precisa resolver.'],
+ prontuario:['Prontuário','Registro clínico de cada paciente: anotações da consulta, medidas, conduta, retorno e a linha do tempo. Abrir o prontuário de quem chegou marca o início da consulta.',['Clique no paciente da lista do dia ou busque pelo nome.','Registre motivo, evolução, medidas e conduta.','Indique o retorno: ele vira pendência para a secretária agendar.'],'Só a médica e o administrador acessam o prontuário.'],
+ pacientes:['Pacientes','Cadastro das crianças e dos responsáveis. É a base de tudo: mensagens, convênio, reativação e aniversários dependem de um cadastro completo.',['Busque pelo nome, pelo responsável ou pelo WhatsApp.','Use o filtro "Com cadastro a completar" para achar o que falta.','Complete o cadastro quando a família ligar ou chegar.'],'O sistema nunca exclui paciente: ele é inativado e o histórico fica guardado.'],
+ horarios:['Horários','Abre e fecha horários e encaixes dia a dia, por cima do expediente padrão definido em Preços e cadastros.',['Escolha o dia na faixa da semana.','Toque em um horário para abrir ou fechar.','Use os botões do dia para fechar tudo, voltar ao padrão ou liberar encaixes.'],'Fechar um horário com paciente marcado só é aceito com a antecedência mínima e manda a consulta para "resolver".'],
+ whats:['WhatsApp','Prepara e registra todas as mensagens às famílias: confirmação, comprovante, lembrete, lista de espera, reativação, aniversário e cuidado.',['Em Conexão, veja o modo de envio.','Em Aplicações, ligue só as mensagens que o consultório quer usar.','Em Modelos, ajuste os textos.','Em Envios, acompanhe o que saiu e o que está pendente.'],'Mensagem de cuidado (pós-consulta e retorno) só vai para quem autorizou no cadastro.'],
+ cadastros:['Preços e cadastros','Tabela de preços, convênios, tipos de consulta, formas de pagamento e as regras da agenda (expediente, duração, feriados).',['Mantenha a tabela de preços completa: o valor entra sozinho no agendamento.','Desative o que não usa mais em vez de apagar.','Revise as regras da agenda quando mudar o expediente.'],'A secretária só visualiza esta tela.'],
+ usuarios:['Usuários e acessos','Quem entra no sistema, com qual perfil, e o registro de tudo o que foi alterado.',['Cadastre cada pessoa com o próprio e-mail.','Defina a senha inicial: no primeiro acesso o sistema obriga a trocar.','Consulte o registro de alterações quando precisar saber quem fez o quê.'],'Só o administrador (Acesso Total) vê esta tela.']};
+/* Dicionário: chave = texto do campo/título sem acento, em minúsculas. [título, o que é, de onde vem, cuidados, conceito, na prática] */
+const TUT_D={
+ /* ---------- navegação e geral ---------- */
+ 'modo tutorial':['Modo tutorial','Liga e desliga este guia.','Botão ao lado do seu nome.','Com o tutorial ligado nada é salvo nem enviado. Desligue para voltar a trabalhar.','Aprender usando a tela real, com os dados reais, sem risco de errar.',''],
+ 'filtros':['Filtros','Recortam o que a tela mostra: período, cobertura, tipo de consulta.','Barra lateral, abaixo do menu.','Filtro não altera dado nenhum. Se um número parecer estranho, confira primeiro o período escolhido.','Os indicadores e listas são sempre calculados para o recorte dos filtros.',''],
+ 'periodo rapido':['Período rápido','Atalhos de período: hoje, semana, mês, mês anterior etc.','Lista pronta do sistema.','Ao escolher um atalho, os campos De e Até são preenchidos sozinhos.','Comparar sempre períodos do mesmo tamanho (mês com mês).',''],
+ 'de':['De','Primeiro dia do período analisado.','Você escolhe, ou o Período rápido preenche.','Precisa ser anterior ou igual a Até.','',''],
+ 'ate':['Até','Último dia do período analisado.','Você escolhe, ou o Período rápido preenche.','Um período que inclui dias futuros mistura consultas realizadas com consultas apenas marcadas.','',''],
+ 'cobertura':['Cobertura','Se a consulta (ou o paciente) é Particular ou de qual convênio.','No paciente: definida no cadastro. Na consulta: vem do cadastro e pode ser trocada para Particular.','Convênio na consulta precisa ser o mesmo do cadastro do paciente, senão o sistema recusa.','Cobertura define o preço (tabela por convênio) e a forma de pagamento.','Paciente Unimed que quer pagar particular: na consulta, escolha Particular.'],
+ 'tipo de consulta':['Tipo de consulta','A natureza do atendimento: puericultura, consulta de rotina, emergência, retorno etc.','Lista mantida em Preços e cadastros › Tipos de consulta.','Escolha o tipo certo: ele define o preço, entra nas metas e nos indicadores.','Valor zero só é aceito para Retorno e Retorno Checagem Peso.','Mãe liga dizendo que a criança está com febre: Emergência, não Rotina.'],
+ 'buscar':['Buscar','Procura pacientes pelo nome da criança, do responsável ou pelos números do WhatsApp.','Você digita.','Com 4 dígitos ou mais o sistema procura também no telefone. Não precisa de acento.','',''],
+ 'situacao':['Situação','Recorte da lista de pacientes: ativos, inativos, com cadastro a completar, com indicação de TEA ou com alergia.','Lista pronta do sistema.','"Com cadastro a completar" é a lista de trabalho para a secretária completar cadastros.','',''],
+ 'data':['Data','O dia em que a tela (ou a consulta) está posicionada.','Calendário. Na agenda, também pelas setas e pelo botão Hoje.','Consulta não pode ser marcada em data passada.','',''],
+ 'hoje':['Hoje','Volta a tela para o dia de hoje.','','','',''],
+ 'imprimir ou pdf':['Imprimir ou PDF','Gera a versão para impressão da tela, que também pode ser salva em PDF.','O próprio navegador.','O que sai é o que está filtrado na tela.','',''],
+ 'imprimir ou salvar pdf':['Imprimir ou salvar PDF','Gera a versão para impressão da tela, que também pode ser salva em PDF.','O próprio navegador.','O que sai é o que está filtrado na tela.','',''],
+ 'exportar excel':['Exportar Excel','Baixa os dados da tela em planilha.','Base do sistema, com os filtros atuais.','A planilha tem dados de pacientes: guarde em local seguro (LGPD).','',''],
+ 'sair':['Sair','Encerra a sua sessão neste aparelho.','','Em computador compartilhado, sempre saia ao terminar.','Cada alteração fica registrada com o usuário que entrou.',''],
+ 'fechar':['Fechar','Fecha a janela sem salvar o que não foi salvo.','','','',''],
+ 'cancelar':['Cancelar','Fecha a janela sem fazer a ação.','','','',''],
+ /* ---------- painel ---------- */
+ 'painel de gestao':['Painel de gestão','A central do que fazer agora e de como está o consultório.','Calculado pelo sistema a partir da agenda, dos cadastros, do prontuário e das mensagens.','As pendências são verificadas ao abrir, a cada ação e a cada 5 minutos.','Gestão proativa: o sistema aponta o problema antes de ele virar falta, horário vazio ou receita perdida.',''],
+ 'escolha a lista de pendencias':['Listas de pendências','Quatro listas de trabalho: Fazer agora, Sem marcar há 6 meses, Aniversariantes e Corrigir.','Montadas automaticamente pelo sistema.','O número ao lado de cada aba é quanto falta fazer.','Uma lista por vez, de cima para baixo, até zerar.',''],
+ 'fazer agora':['Fazer agora','Tudo o que a secretária precisa resolver hoje: confirmar, remarcar, marcar desfecho, lançar pagamento, agendar retorno.','Regras do sistema sobre a agenda e as mensagens.','Comece pelos itens vermelhos e amarelos. Cada item já traz o botão da ação.','Lista vazia = rotina em dia.','Consulta de amanhã sem confirmação aparece aqui com o botão "Enviar pelo WhatsApp".'],
+ 'sem marcar ha 6 meses':['Sem marcar há 6 meses','Pacientes ativos que consultaram nos últimos 12 meses, mas estão há 6 meses ou mais sem consulta e sem nada marcado.','Calculado pelo sistema com a última consulta da agenda ou do prontuário.','A secretária tem 5 dias, a partir da entrada na lista, para enviar o convite. Ponto vermelho = prazo vencido.','Reativação: trazer de volta quem já é paciente custa muito menos do que conquistar um novo.','Clique em "Enviar mensagem" e, se a família responder, em "Agendar".'],
+ 'aniversariantes':['Aniversariantes','Pacientes ativos com menos de 18 anos que fazem aniversário hoje (na segunda, também os do fim de semana e feriados).','Data de nascimento do cadastro.','Mande a mensagem no dia: depois perde o sentido.','Relacionamento: a família lembra de quem lembrou do filho.',''],
+ 'corrigir':['Corrigir','Problemas de configuração que atrapalham a rotina: tabela de preços vazia, WhatsApp desconectado, dia útil sem horário aberto.','Verificação automática do sistema.','Não é tarefa do dia a dia: resolva uma vez e a pendência some.','',''],
+ 'consultas nao confirmadas':['Consultas não confirmadas','Consultas marcadas para hoje e os próximos 2 dias úteis que ainda não foram confirmadas pela família.','Agenda + registro das mensagens de confirmação.','A confirmação sai no dia útil anterior à consulta. Sem resposta, ligue ou envie de novo.','Confirmar reduz falta e libera tempo para encaixar outra criança se a família desistir.','Família respondeu "CONFIRMAR" no WhatsApp: clique em "Confirmou".'],
+ 'mensagens a enviar pelo whatsapp':['Mensagens a enviar','Mensagens que o sistema já preparou (comprovante, lembrete, lista de espera etc.) e aguardam o clique da secretária.','Rotina diária de envios e ações da agenda.','Envie ao longo do dia, sem disparar dezenas seguidas.','Envio assistido: o sistema escreve, a secretária só aperta Enviar.',''],
+ 'mensagens pendentes de envio':['Mensagens pendentes de envio','Mensagens que ficaram na fila sem sair.','Fila de envio do WhatsApp.','Normalmente indica WhatsApp desconectado.','',''],
+ 'remarcar com a familia':['Remarcar com a família','Consultas em que a família pediu para remarcar ou cujo horário foi fechado com paciente marcado.','Respostas de confirmação e fechamento de horários.','Nenhuma família pode ficar sem nova data. Use "Remarcar": a consulta antiga fica registrada como remarcada.','Cada consulta que não é remarcada é receita perdida e uma família insatisfeita.',''],
+ 'conversas aguardando a secretaria':['Conversas aguardando','Conversas do WhatsApp que precisam de resposta humana.','Respostas das famílias (modo automático).','Responda no mesmo dia.','',''],
+ 'consultas passadas sem desfecho':['Consultas sem desfecho','Consultas que já passaram e continuam como marcadas ou confirmadas: falta dizer se o paciente foi atendido ou faltou.','Agenda.','Sem desfecho, a consulta não entra na meta, no financeiro nem na reativação.','Desfecho é o fechamento da consulta: Atendido ou Faltou.',''],
+ 'pagamentos a lancar':['Pagamentos a lançar','Atendimentos realizados sem pagamento registrado.','Consultas marcadas como Atendido.','Convênio só é lançado com a carteirinha conferida.','Sem lançamento, o dinheiro aparece como "a receber" e o caixa não fecha.',''],
+ 'retornos a agendar':['Retornos a agendar','Pacientes com retorno indicado pela médica para os próximos 15 dias e sem consulta marcada.','Campo "Retorno indicado" do prontuário.','Ligue ou mande mensagem antes da data: retorno perdido é acompanhamento perdido.','',''],
+ 'lista de espera':['Lista de espera','Famílias que querem um horário antes do disponível e aceitam ser avisadas quando abrir vaga.','Inclusão feita pela secretária.','Quando uma consulta é cancelada, as 3 primeiras da lista são avisadas (aplicação 8 ligada).','Horário cancelado + lista de espera = horário ocupado de novo.',''],
+ 'pacientes sem marcar ha 6 meses':['Pacientes sem marcar há 6 meses','Resumo da lista de reativação, com quantos estão com prazo vencido.','Ver a aba "Sem marcar há 6 meses".','Prazo de 5 dias para enviar o convite.','',''],
+ 'backup':['Backup','Situação da cópia de segurança da base.','Rotina de backup do sistema.','Só o administrador vê e resolve.','',''],
+ 'configuracao':['Configuração','Item de configuração que falta ou está errado.','Verificação automática.','Resolva uma vez em Preços e cadastros ou WhatsApp.','',''],
+ 'consultas':['Consultas','Total de consultas do período (sem contar as desmarcadas), com quantas já foram atendidas e quantas faltam realizar.','Agenda, com os filtros da barra lateral.','Faltas entram no total; desmarcadas não.','Volume é o primeiro indicador do consultório.',''],
+ 'meta de':['Meta do mês','Quanto da meta de consultas realizadas já foi cumprido, comparado com o esperado até hoje.','Metas definidas pela médica em "Configurar metas" + consultas marcadas como Atendido.','Só conta consulta com desfecho Atendido. Marque os desfechos para o número ficar certo.','Esperado até hoje = meta × dias úteis decorridos ÷ dias úteis do mês. Verde: no ritmo. Amarelo: abaixo, mas a agenda marcada cobre. Vermelho: abaixo.',''],
+ 'ocupacao':['Ocupação','Quantos horários abertos (vaga normal) estão ocupados no período.','Horários abertos × consultas marcadas.','Encaixes não entram na conta.','Verde a partir de 80%, amarelo de 50% a 79%, vermelho abaixo de 50%. Horário vazio é receita que não volta.',''],
+ 'confirmacao':['Confirmação','Das consultas com confirmação enviada, quantas a família confirmou.','Mensagens de confirmação e respostas registradas.','Registre a resposta no painel (Confirmou, Cancelou, Remarcar) para o número valer.','Abaixo de 70% fica amarelo: muita gente sem responder aumenta o risco de falta.',''],
+ 'faltas e cancelamentos':['Faltas e cancelamentos','Quantas consultas do período terminaram em falta ou foram desmarcadas.','Agenda.','Acima de 15% fica vermelho.','Falta é horário perdido; cancelamento avisado ainda pode ser reaproveitado pela lista de espera.',''],
+ 'reativacao no prazo':['Reativação no prazo','Dos pacientes comunicados para voltar a marcar, quantos receberam o convite em até 5 dias da entrada na lista.','Lista "Sem marcar há 6 meses" e o clique em Enviar mensagem.','O prazo é medido pelo clique em Enviar mensagem.','Indicador de disciplina da secretária na reativação.',''],
+ 'metas de':['Metas do mês por tipo','Para cada tipo de consulta: realizadas, previsão com a agenda marcada e a meta.','Metas da médica + agenda.','A barra clara é a previsão; a cheia é o realizado; o traço é a meta.','Ler a previsão: se mesmo com a agenda marcada não chega na meta, é hora de agir (reativar, avisar retornos).',''],
+ 'sugestoes de acao: meta abaixo do esperado':['Sugestões de ação','O que fazer para recuperar a meta: reativar pacientes, agendar retornos, avisar a lista de espera.','Regras do sistema sobre agenda, cadastros e prontuários.','Aparecem só quando a meta está abaixo do esperado.','',''],
+ 'configurar metas':['Configurar metas','Define quantas consultas realizadas por mês a médica quer em cada tipo.','Decisão da médica.','A meta vale do mês atual em diante, até ser mudada. Os meses anteriores guardam a meta que tinham.','Meta é o número que orienta a secretária: sem meta, não há farol.',''],
+ 'verificar agora':['Verificar agora','Roda na hora a verificação de pendências.','','O sistema já verifica sozinho a cada 5 minutos.','',''],
+ 'consultas por dia':['Consultas por dia','Gráfico de colunas: atendidas e a realizar em cada dia do período.','Agenda.','Passe o mouse em uma coluna para ver os números do dia.','Mostra dias fracos que podem receber reativação ou encaixes.',''],
+ 'situacao das consultas':['Situação das consultas','Quantas consultas do período estão em cada situação: marcado, confirmado, atendido, faltou, desmarcado, remarcar, resolver.','Agenda.','','',''],
+ 'particular e convenios':['Particular e convênios','Divisão das consultas do período por cobertura.','Agenda.','','Mostra a dependência do consultório em relação a cada convênio.',''],
+ /* ações das listas */
+ 'enviar pelo whatsapp':['Enviar pelo WhatsApp','Abre o WhatsApp do consultório na conversa da família, com o texto pronto.','Modelo de mensagem + dados da consulta.','O WhatsApp aberto no computador precisa ser o número do consultório.','',''],
+ 'enviar de novo':['Enviar de novo','Reenvia uma mensagem já enviada.','','Use quando a família não respondeu.','',''],
+ 'confirmou':['Confirmou','Registra que a família confirmou a consulta.','Resposta da família no WhatsApp ou por telefone.','A consulta fica verde na agenda.','',''],
+ 'cancelou':['Cancelou','Registra que a família cancelou: o horário fica livre e a lista de espera pode ser avisada.','Resposta da família.','',''],
+ 'remarcar':['Remarcar','Abre a agenda para escolher a nova data. A consulta antiga fica registrada como remarcada.','Pedido da família ou horário fechado.','Escolha a nova data antes de encerrar o contato com a família.','',''],
+ 'confirmou por telefone':['Confirmou por telefone','Registra a confirmação feita por ligação.','','','',''],
+ 'atendido':['Atendido','Desfecho da consulta: o paciente foi atendido. Libera o lançamento do pagamento e conta na meta.','Médica ou secretária, depois da consulta.','','',''],
+ 'faltou':['Faltou','Desfecho da consulta: o paciente não veio.','Secretária.','Falta entra no indicador de faltas e cancelamentos.','',''],
+ 'lancar pagamento':['Lançar pagamento','Registra o pagamento de um atendimento realizado.','Família (particular) ou repasse do convênio.','Convênio exige confirmar que a carteirinha foi conferida. A secretária não troca a forma de pagamento escolhida no agendamento.','',''],
+ 'agendar':['Agendar','Abre a janela de nova consulta já com o paciente preenchido.','','','',''],
+ 'avisar a lista':['Avisar a lista','Avisa as famílias da lista de espera sobre um horário livre.','','','',''],
+ 'ver lista':['Ver lista','Abre a lista de espera na Agenda.','','','',''],
+ 'abrir lista':['Abrir lista','Abre a lista completa da pendência.','','','',''],
+ 'enviar mensagem':['Enviar mensagem','Prepara e abre a mensagem para a família no WhatsApp.','Modelo de mensagem.','Na reativação, este clique é o que conta para o prazo de 5 dias.','',''],
+ 'ver consulta':['Ver consulta','Abre os dados da consulta.','','','',''],
+ 'descartar':['Descartar','Tira a mensagem da lista sem enviar.','','O registro fica guardado.','',''],
+ /* ---------- financeiro ---------- */
+ 'gestao financeira':['Gestão financeira','Faturamento, recebimentos e valores a receber do período.','Agenda (valor de cada consulta) + pagamentos lançados.','','',''],
+ 'faturamento previsto':['Faturamento previsto','Soma do valor das consultas do período que não foram desmarcadas nem tiveram falta, inclusive as que ainda vão acontecer.','Valor de cada consulta na agenda.','É previsão: só vira dinheiro quando a consulta acontece e o pagamento é lançado.','Faturamento é o que foi vendido; recebimento é o que entrou.',''],
+ 'recebido':['Recebido','Soma dos pagamentos lançados no período.','Botão "Lançar pagamento".','Pagamento não lançado não aparece aqui.','',''],
+ 'a receber de atendimentos feitos':['A receber','Valor dos atendimentos já realizados que ainda não têm pagamento lançado.','Consultas Atendido sem pagamento.','Deve ficar perto de zero. Valor alto = caixa sem controle ou convênio sem conferência.','',''],
+ 'consultas a realizar':['Consultas a realizar','Valor das consultas do período que ainda não aconteceram.','Agenda.','','',''],
+ 'ticket medio recebido':['Ticket médio recebido','Valor médio recebido por consulta paga com valor.','Recebido ÷ quantidade de consultas pagas com valor.','Retornos de valor zero não entram.','Ticket médio + volume explicam a receita.',''],
+ 'recebido por forma de pagamento':['Recebido por forma de pagamento','Quanto entrou em Pix, cartão, dinheiro, convênio etc.','Forma escolhida no agendamento.','','',''],
+ 'previsto por cobertura':['Previsto por cobertura','Faturamento previsto dividido entre particular e cada convênio.','Agenda.','','',''],
+ 'previsto por tipo de consulta':['Previsto por tipo','Faturamento previsto por tipo de consulta.','Agenda.','','',''],
+ 'a receber':['Lista a receber','Cada atendimento realizado sem pagamento, com o botão para lançar.','Agenda.','','',''],
+ /* ---------- agenda ---------- */
+ 'agenda':['Agenda','Horários, consultas e encaixes.','','','',''],
+ 'dia':['Dia','Agenda de um dia, horário por horário, com vaga normal e vaga de encaixe.','','','',''],
+ 'semana':['Semana','A semana inteira em grade, para ver ocupação e horários livres.','','Clique no dia para abrir a visão Dia.','',''],
+ 'remarcacoes':['Remarcações','Consultas que precisam de nova data.','Pedidos das famílias e horários fechados.','O número vermelho na aba é quanto falta resolver.','',''],
+ 'abrir ou fechar horarios':['Abrir ou fechar horários','Leva para a tela Horários.','','','',''],
+ 'nova consulta':['Nova consulta','Abre a janela para marcar uma consulta.','','','',''],
+ 'horario(s) livre(s)':['Horários livres','Vagas normais ainda livres no dia.','Horários abertos sem consulta.','','',''],
+ 'encaixe(s) livre(s)':['Encaixes livres','Vagas de encaixe liberadas e livres no dia.','Encaixes liberados em Horários.','','Encaixe é uma vaga extra no mesmo horário, para urgências.',''],
+ 'consulta(s)':['Consultas do dia','Consultas ativas no dia.','','','',''],
+ 'confirmada(s)':['Confirmadas','Consultas do dia já confirmadas pela família.','','','',''],
+ 'hora':['Hora','Horário da consulta. A duração de cada horário é definida em Preços e cadastros › Regras da agenda.','','','',''],
+ 'atendimento':['Atendimento','Vaga normal do horário: 1 paciente por horário.','','','',''],
+ 'encaixe':['Encaixe','Vaga extra no mesmo horário, fechada por padrão. Liberada em Horários quando há demanda.','','Fechar o horário fecha também o encaixe.','',''],
+ '_cartao':['Consulta','Cartão da consulta: paciente, situação, tipo, cobertura e valor.','Agendamento.','Para a médica, clicar abre o prontuário e inicia a consulta; para a secretária, abre os dados da consulta.','A cor mostra a situação: azul marcado, verde confirmado, amarelo remarcar, vermelho resolver.',''],
+ '_livre':['Horário livre','Vaga aberta e sem consulta.','Expediente + ajustes em Horários.','Clique para agendar direto neste horário.','',''],
+ '_enclivre':['Encaixe livre','Vaga de encaixe liberada e sem consulta.','','','',''],
+ '_fechado':['Horário fechado','Fora do expediente ou fechado manualmente ("ajuste manual").','Regras da agenda ou tela Horários.','Para abrir, use a tela Horários.','',''],
+ '_passado':['Horário passado','Horário que já passou sem consulta.','','','',''],
+ '_desmarcado':['Desmarcado','Quem desmarcou este horário. O horário já está livre para outra criança.','','','',''],
+ 'marcado':['Marcado','Consulta agendada, ainda sem confirmação da família.','','','',''],
+ 'confirmado':['Confirmado','A família confirmou a consulta.','','','',''],
+ 'pediu para remarcar':['Pediu para remarcar','A família pediu outra data. Aparece em Remarcações e no Painel.','','','',''],
+ 'horario fechado: resolver':['Horário fechado: resolver','O horário foi fechado com paciente marcado. A secretária precisa remarcar com a família.','','','',''],
+ 'desmarcado':['Desmarcado','Consulta cancelada. O horário ficou livre.','','','',''],
+ 'remarcado':['Remarcado','Consulta que foi trocada por uma nova data. Fica guardada para o histórico.','','','',''],
+ 'pago':['Pago','O pagamento desta consulta já foi lançado.','','','',''],
+ 'chegou':['Chegou','Marca que o paciente chegou à clínica e começa a contar o tempo de espera.','Secretária, na consulta de hoje.','O cronômetro para quando a médica abre o prontuário. Acima de 30 minutos fica em destaque.','Tempo de espera é uma das maiores queixas das famílias: medir é o primeiro passo para reduzir.',''],
+ 'esperou':['Tempo de espera','Quanto o paciente esperou entre a chegada e o início da consulta.','Chegada (secretária) e abertura do prontuário (médica).','','',''],
+ 'filtros da agenda':['Filtros da agenda','Data, situação da consulta e busca de paciente.','','Consultas fora do filtro ficam apagadas, mas continuam na agenda.','',''],
+ 'situacao da consulta':['Situação da consulta','Mostra só as consultas na situação escolhida.','','','',''],
+ 'buscar paciente':['Buscar paciente','Encontra o paciente pelo nome da criança ou do responsável.','','','',''],
+ 'mostrar horarios fechados':['Mostrar horários fechados','Exibe também os horários fora do expediente.','','','',''],
+ 'avisar sobre um horario':['Avisar sobre um horário','Escolhe um horário livre e avisa as 3 primeiras famílias da lista de espera.','','','',''],
+ 'incluir na lista':['Incluir na lista','Coloca um paciente na lista de espera, com a preferência de dia ou horário.','Pedido da família.','Um paciente só pode estar uma vez na lista.','',''],
+ 'preferencia':['Preferência','Dia ou horário que a família prefere.','Família.','Escreva de um jeito que ajude a decidir rápido: "terças depois das 15h".','',''],
+ 'preferencia de dia ou horario':['Preferência de dia ou horário','Dia ou horário que a família prefere.','Família.','Escreva de um jeito que ajude a decidir rápido: "terças depois das 15h".','',''],
+ 'desde':['Desde','Data em que entrou na lista de espera.','','A ordem da lista é por chegada.','',''],
+ 'avisos':['Avisos','Quantas vezes a família já foi avisada de horário livre.','','','',''],
+ 'quando':['Quando','Data, tipo de vaga e horário da consulta.','','','',''],
+ 'vaga':['Vaga','Horário normal ou encaixe.','','Encaixe só aparece se estiver liberado em Horários.','',''],
+ 'horario':['Horário','Horário livre escolhido para a consulta.','Lista dos horários livres do dia, na duração configurada.','Se não aparecer horário, o dia está fechado ou cheio.','',''],
+ 'paciente':['Paciente','A criança atendida.','Cadastro de pacientes.','Cadastro incompleto aparece marcado: aproveite o contato para completar.','',''],
+ 'particular ou convenio':['Particular ou convênio','Cobertura desta consulta.','Vem do cadastro do paciente.','Convênio precisa ser o mesmo do cadastro.','',''],
+ 'forma de pagamento':['Forma de pagamento','Como a família vai pagar (ou "Convênio", que é o repasse).','Combinado com a família no agendamento.','Depois da consulta finalizada, a secretária não troca a forma: só a médica.','',''],
+ 'valor (r$)':['Valor','Valor da consulta.','Tabela de preços (tipo × cobertura). Sem preço na tabela, é digitado.','A secretária não altera valor que está na tabela. Valor zero só para Retorno e Retorno Checagem Peso.','',''],
+ 'observacao':['Observação','Informação útil para o atendimento: motivo, pedido da família.','Secretária.','Não registre aqui dado clínico detalhado: isso é do prontuário.','',''],
+ 'consulta e pagamento':['Consulta e pagamento','Tipo, cobertura, forma de pagamento e valor.','','','',''],
+ 'cadastrar novo paciente':['Cadastrar novo paciente','Cadastra a criança sem sair do agendamento.','','','',''],
+ 'ver ou editar cadastro':['Ver ou editar cadastro','Abre o cadastro do paciente.','','','',''],
+ 'completar agora':['Completar agora','Abre o cadastro para preencher o que falta.','','','',''],
+ /* ---------- prontuário ---------- */
+ 'prontuario':['Prontuário','Histórico clínico do paciente.','Registros da médica.','Dado sensível de saúde: só médica e administrador acessam (LGPD).','',''],
+ 'atendimentos de':['Atendimentos do dia','Consultas do dia escolhido, por horário.','Agenda.','Clique no paciente para abrir o prontuário e iniciar a consulta.','',''],
+ 'tipo':['Tipo','Tipo de consulta.','','','',''],
+ 'tipo de atendimento':['Tipo de atendimento','Tipo da consulta que está sendo registrada.','Agenda.','','',''],
+ 'motivo / queixa':['Motivo / queixa','Por que a família trouxe a criança.','Relato da família.','Escreva com as palavras da família: ajuda a ler o histórico depois.','',''],
+ 'anotacoes da consulta (evolucao e exame)':['Anotações da consulta','Evolução e exame físico.','Médica.','Salve antes de trocar de paciente: o sistema avisa se houver texto não salvo.','Cada alteração guarda a versão anterior.',''],
+ 'peso (kg)':['Peso','Peso da criança em quilos.','Balança, na consulta.','Use ponto ou vírgula para decimais. Alimenta as curvas de crescimento.','',''],
+ 'altura (cm)':['Altura','Altura ou comprimento em centímetros.','Medida na consulta.','Alimenta as curvas de crescimento.','',''],
+ 'perimetro cefalico (cm)':['Perímetro cefálico','Medida da cabeça em centímetros.','Fita métrica, na consulta.','Mais importante nos primeiros 2 anos.','',''],
+ 'conduta / prescricao / orientacoes':['Conduta','O que foi prescrito e orientado.','Médica.','','',''],
+ 'retorno indicado':['Retorno indicado','Data em que a médica quer ver a criança de novo.','Médica.','Vira pendência para a secretária agendar 15 dias antes.','',''],
+ 'leitura executiva':['Leitura executiva','Resumo rápido do paciente: idade, alergias, TEA, últimas medidas e alertas.','Cadastro + prontuário.','','',''],
+ 'ultimas consultas':['Últimas consultas','Registros anteriores do paciente.','','','',''],
+ 'anotacoes da consulta atual':['Anotações da consulta atual','Registro da consulta em andamento.','','','',''],
+ 'curvas de crescimento · oms':['Curvas de crescimento','Peso, altura e perímetro cefálico comparados às curvas da OMS.','Medidas registradas no prontuário.','','',''],
+ /* ---------- pacientes ---------- */
+ 'pacientes':['Pacientes','Cadastro das crianças e dos responsáveis.','','','',''],
+ 'novo paciente':['Novo paciente','Cadastra uma criança.','','Todos os campos com * são obrigatórios.','',''],
+ 'responsavel principal':['Responsável principal','Quem recebe as mensagens do consultório.','Cadastro.','Só um responsável é principal.','',''],
+ 'responsavel':['Responsável','Responsável principal pela criança.','','','',''],
+ 'proxima consulta':['Próxima consulta','Próxima consulta marcada.','Agenda.','','',''],
+ 'ultima consulta':['Última consulta','Última consulta realizada (agenda ou prontuário).','','Base da reativação: 6 meses sem consulta.','',''],
+ 'nome completo':['Nome completo','Nome da criança.','Documento ou responsável.','Sem abreviação: evita duplicidade de cadastro.','',''],
+ 'data de nascimento':['Data de nascimento','Nascimento da criança.','Documento.','Define idade, aniversário e curvas de crescimento.','',''],
+ 'sexo':['Sexo','Sexo da criança.','','Usado nas curvas de crescimento da OMS.','',''],
+ 'cpf da crianca':['CPF da criança','Opcional.','Documento.','','',''],
+ 'no da carteirinha':['Número da carteirinha','Número do convênio da criança.','Carteirinha.','Obrigatório para convênio. Conferido no lançamento do pagamento.','',''],
+ 'validade da carteirinha':['Validade da carteirinha','Até quando a carteirinha vale.','Carteirinha.','Vencida aparece como pendência do cadastro.','',''],
+ 'alergias':['Alergias','Alergias conhecidas.','Família.','Deixe em branco se não houver. Aparece em destaque na agenda e no prontuário.','',''],
+ 'indicacao de tea (autismo)':['Indicação de TEA','Se a criança tem Transtorno do Espectro Autista, está em investigação ou não.','Família.','Obrigatório. Ajuda a preparar o atendimento (sala tranquila, menos espera).','',''],
+ 'cuidados no atendimento (tea)':['Cuidados no atendimento','O que ajuda no atendimento da criança com TEA.','Família.','','',''],
+ 'observacoes para o atendimento':['Observações para o atendimento','Informação útil para a equipe.','','','',''],
+ 'nome':['Nome','Nome da pessoa ou do item.','','','',''],
+ 'parentesco':['Parentesco','Relação do responsável com a criança.','','','',''],
+ 'whatsapp':['WhatsApp','Celular com DDD do responsável.','Família.','Precisa ser celular válido (11 dígitos). Sem ele, nenhuma mensagem sai.','',''],
+ 'cpf':['CPF','CPF da pessoa.','Documento.','Obrigatório para o responsável principal.','',''],
+ 'e-mail':['E-mail','E-mail de contato.','','Opcional para responsáveis.','',''],
+ 'outro responsavel':['Outro responsável','Inclui mais um responsável (até 3).','','','',''],
+ 'dados da crianca':['Dados da criança','Identificação e cobertura.','','','',''],
+ 'saude':['Saúde','Alergias, TEA e observações.','','','',''],
+ 'responsaveis':['Responsáveis','Quem cuida da criança e recebe mensagens.','','','',''],
+ 'autorizacoes do responsavel':['Autorizações','LGPD, avisos de consulta e mensagens de cuidado.','Responsável.','A ciência da LGPD é obrigatória. Mensagens de cuidado só saem com autorização.','',''],
+ /* ---------- horários ---------- */
+ 'horarios':['Horários','Abrir e fechar horários e encaixes de cada dia.','','','',''],
+ 'fechar o dia':['Fechar o dia','Fecha todos os horários do dia.','','Horários com paciente seguem a regra da antecedência mínima e vão para "resolver".','',''],
+ 'voltar ao padrao':['Voltar ao padrão','Desfaz os ajustes manuais do dia e volta ao expediente padrão.','','','',''],
+ 'liberar encaixes':['Liberar encaixes','Abre a vaga de encaixe em todos os horários abertos do dia.','','','',''],
+ 'fechar encaixes':['Fechar encaixes','Fecha as vagas de encaixe do dia.','','','',''],
+ 'regras dos horarios':['Regras dos horários','Resumo das regras que valem para abrir e fechar.','Preços e cadastros › Regras da agenda.','','',''],
+ '_diasem':['Dia da semana','Escolhe o dia e mostra quantos horários estão abertos.','','','',''],
+ /* ---------- whatsapp ---------- */
+ 'conexao':['Conexão','Modo de envio e número do consultório.','','','',''],
+ 'aplicacoes':['Aplicações','Cada tipo de mensagem automática, que pode ser ligado ou desligado.','','Desligada, a mensagem não é preparada.','',''],
+ 'modelos de mensagem':['Modelos de mensagem','Textos de cada mensagem, com campos que o sistema preenche ({paciente}, {data}, {hora}...).','','Não apague os campos entre chaves.','',''],
+ 'envios':['Envios','Histórico das mensagens e o que está programado.','','','',''],
+ 'conversas':['Conversas','Conversas com as famílias que pedem resposta.','','','',''],
+ 'modo de envio':['Modo de envio','Assistido (a secretária envia com um clique, sem custo) ou API oficial (automático, com custo por mensagem).','','','',''],
+ 'como funciona o envio assistido':['Envio assistido','Passo a passo do envio pelo WhatsApp do consultório.','','','',''],
+ 'texto da mensagem':['Texto da mensagem','O texto que a família recebe.','','Mantenha os campos entre chaves.','',''],
+ 'nome do modelo':['Nome do modelo','Nome interno do modelo.','','','',''],
+ /* ---------- cadastros ---------- */
+ 'precos e cadastros':['Preços e cadastros','Tabelas e regras do consultório.','','','',''],
+ 'tabela de precos':['Tabela de preços','Preço de cada tipo de consulta por cobertura.','Médica.','Com preço na tabela, o valor entra sozinho no agendamento.','',''],
+ 'convenios':['Convênios','Convênios aceitos.','','Desative o que deixou de atender.','',''],
+ 'tipos de consulta':['Tipos de consulta','Lista de tipos usados na agenda, nos preços e nas metas.','','','',''],
+ 'formas de pagamento':['Formas de pagamento','Pix, cartão, dinheiro, convênio...','','','',''],
+ 'regras da agenda':['Regras da agenda','Expediente, duração dos horários, encaixes, feriados.','','','',''],
+ 'expediente padrao':['Expediente padrão','Dias e horários em que o consultório atende normalmente.','Médica.','Mudança que fecha horário com paciente manda a consulta para "resolver".','',''],
+ 'duracao de cada horario':['Duração de cada horário','Tempo de cada vaga na agenda.','Médica.','Só muda se o expediente cair na nova grade e não houver consulta futura fora dela.','',''],
+ 'antecedencia minima para fechar':['Antecedência mínima','Quantas horas antes um horário com paciente pode ser fechado.','Regra fixa do consultório.','','',''],
+ 'encaixe por padrao':['Encaixe por padrão','Se a vaga de encaixe nasce fechada ou liberada.','','','',''],
+ 'horario da rotina diaria de envios':['Rotina diária de envios','Hora em que o sistema prepara as mensagens do dia.','','','',''],
+ 'endereco do consultorio (usado nas mensagens)':['Endereço do consultório','Endereço que vai no comprovante.','','','',''],
+ 'feriados':['Feriados','Feriados nacionais e locais que fecham a agenda.','Leis federais e municipais.','Pontos facultativos se fecham pela tela Horários.','',''],
+ 'ativo':['Ativo','Se o item está em uso.','','Desative em vez de apagar: o histórico depende dele.','',''],
+ /* ---------- usuários ---------- */
+ 'usuarios e acessos':['Usuários e acessos','Quem entra e com qual perfil.','','','',''],
+ 'usuarios':['Usuários','Pessoas com acesso ao sistema.','','','',''],
+ 'novo usuario':['Novo usuário','Cadastra uma pessoa.','','Defina a senha inicial: no primeiro acesso ela será trocada.','',''],
+ 'e-mail de login':['E-mail de login','E-mail com que a pessoa entra.','','Um e-mail por pessoa.','',''],
+ 'perfil':['Perfil','Acesso Total, Acesso Médico ou Acesso Secretária.','','','',''],
+ 'senha inicial':['Senha inicial','Primeira senha, criada pelo administrador.','','Mínimo de 8 caracteres. A pessoa troca no primeiro acesso.','',''],
+ 'perfis fixos':['Perfis fixos','O que cada perfil pode ver e editar.','','','',''],
+ 'registro de alteracoes':['Registro de alterações','Quem fez o quê e quando.','Gravado automaticamente.','','',''],
+ 'backup da base':['Backup da base','Cópia de segurança dos dados.','','','',''],
+ 'salvar':['Salvar','Grava as alterações da linha.','','','',''],
+ 'salvar alteracoes':['Salvar alterações','Grava o que foi mudado.','','','','']
+};
+/* aplicações do WhatsApp: o texto vem do próprio cadastro de aplicações */
+APPS.forEach(a=>{TUT_D[tutNorm(a.nome)]=['Aplicação '+a.n+' · '+a.nome,a.desc,'Liga e desliga em WhatsApp › Aplicações.',a.consent?'Só vai para quem autorizou mensagens de cuidado.':'','Categoria: '+a.cat+'.','']});
+function tutNorm(s){return String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/[*✓+]/g,'').replace(/\(\d+\)/g,'').replace(/^\s*\d+\s*/,'').replace(/\s+\d+\s*$/,'').replace(/\s+/g,' ').replace(/[\s:.]+$/,'').trim()}
+const TUT_CHAVES=()=>Object.keys(TUT_D).filter(k=>!k.startsWith('_')).sort((a,b)=>b.length-a.length);
+function tutAchar(txt){const n=tutNorm(txt);if(!n||n.length>90)return null;if(TUT_D[n])return n;
+ for(const k of TUT_CHAVES())if(k.length>=4&&n.startsWith(k+' '))return k;return null}
+const txtProprio=el=>[...el.childNodes].filter(n=>n.nodeType===3||(n.nodeType===1&&!/^(SMALL|SPAN|INPUT|SELECT|SVG)$/.test(n.tagName))).map(n=>n.textContent).join(' ');
+/* do elemento sob o mouse até achar uma explicação */
+function tutChave(el){
+ for(let e=el,i=0;e&&e!==document.body&&i<12;e=e.parentElement,i++){
+  if(e.id==='view'||e.id==='app')break;
+  let k=null;
+  if(e.matches('.s-ag'))k='_cartao';else if(e.matches('.s-livre'))k=e.classList.contains('enc')?'_enclivre':'_livre';
+  else if(e.matches('.s-bloq'))k='_fechado';else if(e.matches('.s-fech'))k=/encaixe/i.test(e.textContent)?'encaixe':'_passado';else if(e.matches('.s-desm'))k='_desmarcado';
+  else if(e.matches('.dchip'))k='_diasem';
+  else if(e.matches('.campo')){const l=e.querySelector('label');k=l&&tutAchar(txtProprio(l))}
+  else if(e.matches('label.chk')){const b=e.querySelector('b');k=tutAchar(b?b.textContent:e.textContent);if(!k&&/lgpd|whatsapp|cuidado/i.test(e.textContent))k='autorizacoes do responsavel'}
+  else if(e.matches('.kpi')){const l=e.querySelector('.lbl');k=l&&tutAchar(l.textContent)}
+  else if(e.matches('.grupo')){const h=e.querySelector('h4');k=h&&tutAchar(txtProprio(h))}
+  else if(e.matches('.navi')){const r=e.querySelector('.rotulo');k=r&&tutAchar(r.textContent)}
+  else if(e.matches('.chip,.tab,button,th,h2,h3,h4,.sec,.rot,.lbl,.appc h4,.cabl span'))k=tutAchar(e.matches('h3,h4,.tab,.navi')?txtProprio(e):e.textContent);
+  else if(e.matches('.appc')){const h=e.querySelector('h4');k=h&&tutAchar(h.textContent)}
+  else if(e.matches('.col'))k='consultas por dia';
+  else if(e.matches('.mrow'))k='metas de';
+  else if(e.matches('.card')){const h=e.querySelector(':scope > h3, :scope > .cab h2');k=h&&tutAchar(txtProprio(h))}
+  if(k)return{k,el:e}}
+ return null}
+function tutValor(el){const c=el.closest('.campo');if(c){const i=c.querySelector('select,input,textarea');if(i){const v=i.tagName==='SELECT'?(i.selectedOptions[0]||{}).textContent:i.value;return v?String(v).slice(0,120):'(em branco)'}}
+ const k=el.closest('.kpi');if(k){const v=k.querySelector('.val'),x=k.querySelector('.ctx');return (v?v.textContent:'')+(x?' · '+x.textContent:'')}
+ return ''}
+function tutMostrar(r,x,y){const d=TUT_D[r.k];if(!d)return;const p=$('#tut-pop');const tela=(MODULOS.find(m=>m.id===UI.view)||{}).nome||'';
+ const s=(cls,t,v)=>v?`<div class="tp-s ${cls}"><h5>${t}</h5><p>${v}</p></div>`:'';
+ const ag=tutValor(r.el);
+ p.innerHTML=`<div class="tp-cab"><small>${esc(tela)} · tutorial</small><b>${esc(d[0])}</b></div><div class="tp-corpo">
+  ${s('','O que é',d[1])}${s('','De onde vem',d[2])}${s('cuid','Cuidados',d[3])}${s('','Conceito',d[4])}${s('','Na prática',d[5])}
+  ${ag?`<div class="tp-agora"><b>Na tela agora:</b> ${esc(ag)}</div>`:''}
+  <div class="tp-pe">${TUT.fixo?'Explicação fixada · clique em outro item ou aperte Esc para soltar.':'Clique para fixar esta explicação.'}</div></div>`;
+ p.classList.toggle('fixo',!!TUT.fixo);p.style.display='block';
+ if(innerWidth>700){const w=p.offsetWidth,h=p.offsetHeight;let L=x+18,T=y+18;if(L+w>innerWidth-10)L=x-w-18;if(L<10)L=10;if(T+h>innerHeight-10)T=Math.max(10,innerHeight-h-10);p.style.left=L+'px';p.style.top=T+'px'}
+ document.querySelectorAll('.tut-alvo').forEach(e=>e.classList.remove('tut-alvo'));r.el.classList.add('tut-alvo')}
+function tutEsconder(){if(TUT.fixo)return;$('#tut-pop').style.display='none';document.querySelectorAll('.tut-alvo').forEach(e=>e.classList.remove('tut-alvo'))}
+/* o que continua liberado: navegar, filtrar e abrir janelas só para ler */
+const TUT_NAV=/^\s*(moverDia\(|setTab\(|ir\(|UI\.dia=|UI\.tab|UI\.conversa|renderView\(|recolher\(|abrirMenu\(|fecharMenu\(|abrirPaciente\(|abrirAg\(|abrirConsulta\(|abrirProntuario\(|abrirMetas\(|abrirAgendamento\(|registrarPg\(|novaEspera\(|avisarManual\()/;
+function tutLivre(t){if(!t||!t.closest)return true;
+ if(t.closest('#tut-pop,#tut-barra,.tut-btn,.tut-intro,#login'))return true;
+ if(t.classList&&t.classList.contains('mback'))return true;
+ if(t.closest('.filtros,.navi,.tab,.troca button,.navd,.recolher,.hamb,.backdrop,summary,.mais a,.dchip,.mhead .x,.diabar>.btn'))return true;
+ const b=t.closest('.mfoot .btn');if(b)return /^(Fechar|Cancelar|Voltar)$/.test(b.textContent.trim());
+ const o=t.closest('[onclick]');if(o&&TUT_NAV.test(o.getAttribute('onclick')||'')&&!o.closest('.mbody'))return true;
+ return false}
+function tutBloq(e){if(!TUT.on)return;const t=e.target;
+ if(e.type==='keydown'){if(e.key==='Escape'){if(TUT.fixo){TUT.fixo=null;tutEsconder()}else tutAlternar();e.preventDefault();return}
+  if(t.closest&&t.closest('.filtros'))return;
+  if(['Tab','ArrowUp','ArrowDown','PageUp','PageDown','Home','End'].includes(e.key)&&!/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))return}
+ else if(tutLivre(t))return;
+ e.preventDefault();e.stopImmediatePropagation();
+ if(e.type==='click'){const r=tutChave(t);if(r){TUT.fixo=r;tutMostrar(r,e.clientX,e.clientY)}else{TUT.fixo=null;tutEsconder()}}}
+['click','dblclick','mousedown','pointerdown','keydown','beforeinput','input','change','paste','drop','submit','contextmenu'].forEach(ev=>document.addEventListener(ev,tutBloq,true));
+document.addEventListener('mouseover',e=>{if(!TUT.on||TUT.fixo)return;if(e.target.closest('#tut-pop,#tut-barra'))return;const r=tutChave(e.target);
+ if(r){if(TUT.alvo!==r.el){TUT.alvo=r.el;tutMostrar(r,e.clientX,e.clientY)}}else{TUT.alvo=null;tutEsconder()}},true);
+/* guia da tela, no topo de cada tela enquanto o tutorial estiver ligado */
+function tutIntro(){if(!TUT.on)return;const v=$('#view');if(!v||v.querySelector('.tut-intro'))return;const g=TUT_TELAS[UI.view];if(!g)return;
+ const d=document.createElement('div');d.className='tut-intro';
+ d.innerHTML=`<b class="t">Guia desta tela: ${esc(g[0])}</b>${esc(g[1])}<ol>${g[2].map(x=>'<li>'+esc(x)+'</li>').join('')}</ol><div class="fraco" style="margin-top:6px"><b>Para lembrar:</b> ${esc(g[3])}</div>`;
+ v.prepend(d)}
+new MutationObserver(()=>{if(TUT.fixo&&!document.body.contains(TUT.fixo.el)){TUT.fixo=null;tutEsconder()}tutIntro()}).observe(document.getElementById('view'),{childList:true});
+function tutAlternar(){
+ if(!TUT.on&&document.querySelector('.mback'))return toast('Feche a janela aberta antes de ligar o tutorial.','warn');
+ TUT.on=!TUT.on;TUT.fixo=null;TUT.alvo=null;document.body.classList.toggle('tutorial',TUT.on);
+ if(!TUT.on){$('#tut-pop').style.display='none';document.querySelectorAll('.tut-alvo').forEach(e=>e.classList.remove('tut-alvo'));fecharTodos()}
+ render();if(TUT.on)toast('Modo tutorial ligado: passe o mouse em qualquer item. Nada será alterado.','ok')}
 </script>
 </body>
 </html>

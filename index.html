@@ -156,6 +156,7 @@ textarea{min-height:80px;resize:vertical}
 .s-ag .l1 b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
 .s-ag .l1 b.nomepac{text-decoration:underline;text-decoration-color:#c9d9d7;text-underline-offset:3px}
 .s-ag .l2{font-size:12.5px;color:var(--ink-2);margin-top:2px}
+.chip.chegou{background:#fde9d6;color:#a4510a}.chip.chegou.longa{background:var(--bad-soft);color:var(--bad)}.chip.chegou .crono{font-weight:800}.btn.chegar{background:#a4510a;border-color:#a4510a;color:#fff}.btn.chegar:hover{background:#8a4308}.s-ag .btn.chegar{padding:2px 10px;font-size:12px;margin-left:auto}
 .s-ag.st-agendado{background:#eaf0fa;border-color:#c7d5ec;border-left-color:var(--info)}
 .s-ag.st-confirmado{background:#d3ecdb;border-color:#9fd1b0;border-left-color:var(--ok)}
 .s-ag.st-atendido{background:#f3f3f3;border-left-color:var(--off)}
@@ -977,7 +978,7 @@ function render(){
  $('#banner').innerHTML=(typeof ONLINE!=='undefined'&&ONLINE&&NV.vazia)?(MEMBRO&&MEMBRO.perfil==='admin'?'<b>A base online ainda está vazia.</b> '+(S.exemplo?'Este navegador está com a base de exemplo: carregue a base real (Usuários e acessos › Restaurar de um arquivo, ou a carga do AIO) e depois clique em <b>Enviar base para a nuvem</b>.':'<button class="btn pri" onclick="enviarBaseNuvem()">Enviar base deste navegador para a nuvem</button>'):'<b>A base online ainda está vazia.</b> O Estevão vai carregar os dados em breve. Por enquanto você vê a base de exemplo.'):S.exemplo?'<b>Protótipo v4 com dados fictícios.</b> Nenhuma mensagem é enviada a números reais. Os dados ficam só neste navegador até a ligação com o portal. <b>Não cadastre pacientes reais nesta versão.</b>':(typeof ONLINE!=='undefined'&&ONLINE)?'':'<b>Base carregada.</b> Arquivo aberto direto do computador: os dados ficam só neste navegador.';
  $('#banner').style.display=$('#banner').innerHTML?'':'none';
  $('#ptexto').innerHTML=(S.exemplo?'Protótipo v4 · <b>dados fictícios de exemplo</b> · ':'')+'Desenvolvido por AAX Consultores';
- renderNav();renderFiltros();renderView();renderRodape();salvar();
+ renderNav();renderFiltros();renderView();renderRodape();salvar();avisarChegadas();
 }
 function renderNav(){
  $('#nav').innerHTML=MODULOS.filter(m=>pode(m.id)).map(m=>{const b=badge(m.id);
@@ -1315,8 +1316,38 @@ function passaFiltro(a){const f=UI.f;if(f.status!=='todos'&&a.status!==f.status)
 const abrirConsulta=id=>{const a=S.ags.find(x=>x.id===id);if(pode('prontuario'))abrirProntuario(a.pacienteId,a.id);else abrirAg(id)};
 function cardAg(a){const p=pacDe(a.pacienteId);const st=STATUS[a.status];
  return `<div class="s-ag st-${a.status} ${a.vaga==='encaixe'?'enc':''} ${passaFiltro(a)?'':'dim'}" onclick="abrirConsulta('${a.id}')" title="${pode('prontuario')?'Abrir prontuário e iniciar a consulta':'Abrir consulta'}">
- <div class="l1"><b class="${pode('prontuario')?'nomepac':''}">${esc(p?p.nome:'—')}</b><span class="chip ${st.c}">${a.status==='confirmado'?'✓ ':''}${st.n}</span>${chipsSaude(p)}</div>
+ <div class="l1"><b class="${pode('prontuario')?'nomepac':''}">${esc(p?p.nome:'—')}</b><span class="chip ${st.c}">${a.status==='confirmado'?'✓ ':''}${st.n}</span>${chipChegada(a)}${chipsSaude(p)}${btnChegou(a)}</div>
  <div class="l2">${esc(tipoNome(a.tipoId))} · ${esc(cobNome(a.cob))} · ${brl(a.valor)}${a.pago?' · <span style="color:var(--ok);font-weight:700">pago</span>':''}</div></div>`}
+/* ---------- Chegada do paciente e tempo de espera (pedido do Estevão, 07/12/2026) ----------
+   A secretária clica em "Chegou" no cartão da consulta de hoje. A agenda mostra "Chegou · aguardando N min" e o cronômetro corre
+   até a médica abrir o prontuário dessa consulta (= início da consulta). Depois fica registrado quanto o paciente esperou. */
+const minEspera=a=>Math.max(0,Math.floor(((a.inicioEm?new Date(a.inicioEm):new Date())-new Date(a.chegouEm))/60000));
+const txtMin=m=>m<1?'menos de 1 min':m<60?m+' min':Math.floor(m/60)+'h'+String(m%60).padStart(2,'0');
+const ESPERA_LONGA=30;
+function chipChegada(a){if(!a.chegouEm||!['agendado','confirmado','atendido'].includes(a.status))return'';
+ const hc=fmtDH(a.chegouEm).slice(6);
+ if(a.inicioEm)return`<span class="chip ok" title="Chegou às ${hc}; consulta iniciada às ${fmtDH(a.inicioEm).slice(6)}">Esperou ${txtMin(minEspera(a))}</span>`;
+ if(a.status==='atendido')return`<span class="chip ok">Chegou às ${hc}</span>`;
+ const m=minEspera(a);
+ return`<span class="chip chegou ${m>=ESPERA_LONGA?'longa':''}" data-chegou="${a.chegouEm}" title="Chegou às ${hc}${a.chegouPor?' (marcado por '+esc(a.chegouPor)+')':''}">Chegou · aguardando <b class="crono">${txtMin(m)}</b></span>`}
+const podeChegada=a=>edita('agenda')&&a.data===hoje()&&['agendado','confirmado'].includes(a.status)&&!a.chegouEm;
+const btnChegou=a=>podeChegada(a)?`<button class="btn sm chegar" onclick="event.stopPropagation();marcarChegada('${a.id}')" title="Marcar que o paciente chegou à clínica">Chegou</button>`:'';
+function marcarChegada(id){const a=S.ags.find(x=>x.id===id);if(!a||a.chegouEm)return;
+ a.chegouEm=new Date().toISOString();a.chegouPor=usuario().nome;hist(a,'Paciente chegou à clínica.');
+ render();toast((pacDe(a.pacienteId)||{}).nome+': chegada registrada. A médica já vê o tempo de espera.','ok')}
+function desfazerChegada(id){const a=S.ags.find(x=>x.id===id);if(!a)return;
+ confirmar('Desfazer chegada','Apagar a marcação de chegada de <b>'+esc((pacDe(a.pacienteId)||{}).nome)+'</b>?','Desfazer',()=>{delete a.chegouEm;delete a.chegouPor;delete a.inicioEm;hist(a,'Marcação de chegada desfeita.');fecharTodos();render()})}
+/* a médica abrir o prontuário da consulta de hoje de quem chegou = início da consulta: o cronômetro para */
+function iniciarEspera(a){if(!a||!a.chegouEm||a.inicioEm||a.data!==hoje()||usuario().perfil!=='medica')return;
+ a.inicioEm=new Date().toISOString();hist(a,'Consulta iniciada após '+txtMin(minEspera(a))+' de espera.');salvar()}
+/* atualiza os cronômetros na tela a cada 15 segundos, sem redesenhar a agenda */
+setInterval(()=>document.querySelectorAll('[data-chegou]').forEach(el=>{const m=Math.max(0,Math.floor((Date.now()-new Date(el.dataset.chegou))/60000));
+ const c=el.querySelector('.crono');if(c)c.textContent=txtMin(m);el.classList.toggle('longa',m>=ESPERA_LONGA)}),15e3);
+/* aviso para a médica quando chega alguém (na versão online, vindo do computador da secretária) */
+let CHEG_VISTOS=null;
+function avisarChegadas(){if(!S||!UI.usuarioId)return;const L=S.ags.filter(a=>a.data===hoje()&&a.chegouEm&&!a.inicioEm&&['agendado','confirmado'].includes(a.status));
+ if(CHEG_VISTOS===null){CHEG_VISTOS=new Set(L.map(a=>a.id));return}
+ for(const a of L)if(!CHEG_VISTOS.has(a.id)){CHEG_VISTOS.add(a.id);if(usuario().perfil==='medica'&&a.chegouPor!==usuario().nome)toast((pacDe(a.pacienteId)||{}).nome+' chegou e está aguardando ('+a.hora+').','ok')}}
 function moverDia(n){UI.dia=n===0?hoje():addDays(UI.dia,n);renderFiltros();renderView()}
 function agDia(c){
  const d=UI.dia,fer=feriado(d),ed=edita('agenda');
@@ -1363,7 +1394,7 @@ function agSemana(c){
 function agPend(c){
  const L=S.ags.filter(a=>a.status==='resolver'||a.status==='remarcar').sort((a,b)=>(a.data+a.hora).localeCompare(b.data+b.hora));
  c.innerHTML=`<div class="card"><h3>Remarcar com a família<small>horários fechados e pedidos do WhatsApp</small></h3>
-  ${L.length?`<div class="tw"><table class="tbl resp"><thead><tr><th>Consulta</th><th>Paciente</th><th>Responsável</th><th>Situação</th><th></th></tr></thead><tbody>${L.map(a=>{const p=pacDe(a.pacienteId),r=respPrincipal(p);return `<tr><td data-l="Consulta">${fmtD(a.data)} ${a.hora}${a.vaga==='encaixe'?' <span class="chip warn">encaixe</span>':''}</td><td data-l="Paciente"><b>${esc(p.nome)}</b></td><td data-l="Responsável">${esc(r.nome)}<br><span class="fraco">${fmtFone(r.whats)}</span></td><td data-l="Situação"><span class="chip ${STATUS[a.status].c}">${STATUS[a.status].n}</span></td><td data-l="">${edita('agenda')?`<button class="btn sm" onclick="abrirAgendamento({remarcarDe:'${a.id}'})">Remarcar</button> `:''}<button class="btn sm" onclick="abrirAg('${a.id}')">Ver</button></td></tr>`}).join('')}</tbody></table></div>`:'<div class="vazio">Nenhuma pendência de remarcação.</div>'}</div>`;
+  ${L.length?`<div class="tw"><table class="tbl resp"><thead><tr><th>Consulta</th><th>Paciente</th><th>Responsável</th><th>Situação</th><th></th></tr></thead><tbody>${L.map(a=>{const p=pacDe(a.pacienteId),r=respPrincipal(p);return `<tr><td data-l="Consulta">${fmtD(a.data)} ${a.hora}${a.vaga==='encaixe'?' <span class="chip warn">encaixe</span>':''}</td><td data-l="Paciente"><b>${esc(p.nome)}</b></td><td data-l="Responsável">${esc(r.nome)}<br><span class="fraco">${fmtFone(r.whats)}</span></td><td data-l="Situação"><span class="chip ${STATUS[a.status].c}">${STATUS[a.status].n}</span> ${chipChegada(a)}</td><td data-l="">${edita('agenda')?`<button class="btn sm" onclick="abrirAgendamento({remarcarDe:'${a.id}'})">Remarcar</button> `:''}<button class="btn sm" onclick="abrirAg('${a.id}')">Ver</button></td></tr>`}).join('')}</tbody></table></div>`:'<div class="vazio">Nenhuma pendência de remarcação.</div>'}</div>`;
 }
 function agEspera(c){
  const ed=edita('agenda');const L=S.espera.filter(e=>e.status==='aguardando');
@@ -1480,6 +1511,8 @@ function abrirAg(id){
  const msgs=S.whats.apps[4]?S.mensagens.filter(m=>m.agId===a.id).slice().reverse():[];
  const b=[];
  if(pode('prontuario'))b.push(`<button class="btn pri" onclick="fecharTodos();abrirProntuario('${p.id}','${a.id}')">Abrir prontuário</button>`);
+ if(ed&&podeChegada(a))b.push(`<button class="btn chegar" onclick="marcarChegada('${a.id}');fecharTodos()">Paciente chegou</button>`);
+ if(ed&&a.chegouEm&&!a.inicioEm&&['agendado','confirmado'].includes(a.status))b.push(`<button class="btn" onclick="desfazerChegada('${a.id}')">Desfazer chegada</button>`);
  if(ed&&['agendado','confirmado'].includes(a.status)){
   if(a.status==='agendado')b.push(`<button class="btn" onclick="mudarStatus('${a.id}','confirmado')">Confirmar</button>`);
   if(a.data<=hoje())b.push(`<button class="btn" onclick="mudarStatus('${a.id}','atendido')">Marcar atendido</button><button class="btn" onclick="mudarStatus('${a.id}','faltou')">Faltou</button>`);
@@ -1492,7 +1525,7 @@ function abrirAg(id){
  ${a.status==='resolver'?'<div class="aviso" style="margin-bottom:12px"><b>O horário foi fechado.</b> O fechamento prevalece. Fale com a família e remarque ou cancele.</div>':''}
  ${a.status==='remarcar'?'<div class="aviso" style="margin-bottom:12px"><b>A família pediu para remarcar pelo WhatsApp.</b> Combine o novo horário na conversa e use Remarcar.</div>':''}
  <dl class="dl">
-  <dt>Situação</dt><dd><span class="chip ${STATUS[a.status].c}">${STATUS[a.status].n}</span> ${a.vaga==='encaixe'?'<span class="chip warn">encaixe</span>':''} ${a.pago?'<span class="chip ok">pago em '+fmtD(a.pagoEm)+'</span>':''}</dd>
+  <dt>Situação</dt><dd><span class="chip ${STATUS[a.status].c}">${STATUS[a.status].n}</span> ${chipChegada(a)} ${a.vaga==='encaixe'?'<span class="chip warn">encaixe</span>':''} ${a.pago?'<span class="chip ok">pago em '+fmtD(a.pagoEm)+'</span>':''}</dd>
   <dt>Paciente</dt><dd><b>${esc(p.nome)}</b> · ${idade(p.nasc)}${chipsSaude(p)}${p.alergias?`<br><span style="color:var(--bad);font-weight:700">Alergias: ${esc(p.alergias)}</span>`:''}</dd>
   <dt>Responsável</dt><dd>${esc(r.nome)} (${esc(r.parentesco)}) · ${fmtFone(r.whats)}</dd>
   <dt>Tipo</dt><dd>${esc(tipoNome(a.tipoId))}</dd>
@@ -1536,7 +1569,7 @@ function vProntuario(v){
   <div id="pr-r" class="mt"></div></div>
  <div class="cab"><div><h2>Atendimentos de ${fmtD(d)}</h2><p>${DIAS[parse(d).getDay()]} · clique no paciente para abrir o prontuário e iniciar a consulta</p></div>
   <div class="acoes"><div class="navd"><button onclick="moverDia(-1)">‹</button><button onclick="moverDia(1)">›</button></div><button class="btn sm" onclick="moverDia(0)">Hoje</button></div></div>
- <div class="card" style="padding:6px 10px">${L.length?`<div class="tw"><table class="tbl resp"><thead><tr><th>Hora</th><th>Paciente</th><th>Tipo</th><th>Situação</th><th></th></tr></thead><tbody>${L.map(a=>{const p=pacDe(a.pacienteId);const reg=p.registros.some(r=>r.agId===a.id);return `<tr class="clk" onclick="abrirProntuario('${p.id}','${a.id}')"><td data-l="Hora"><b>${a.hora}</b>${a.vaga==='encaixe'?' <span class="chip warn">encaixe</span>':''}</td><td data-l="Paciente"><b>${esc(p.nome)}</b><br><span class="fraco">${idade(p.nasc)}</span>${chipsSaude(p)}</td><td data-l="Tipo">${esc(tipoNome(a.tipoId))}</td><td data-l="Situação"><span class="chip ${STATUS[a.status].c}">${a.status==='confirmado'?'✓ ':''}${STATUS[a.status].n}</span>${reg?' <span class="chip acc">com anotações</span>':''}</td><td data-l=""><button class="btn sm pri">${a.status==='atendido'?'Abrir':'Iniciar consulta'}</button></td></tr>`}).join('')}</tbody></table></div>`:'<div class="vazio">Nenhum atendimento neste dia. Use a busca acima para abrir o prontuário de qualquer paciente.</div>'}</div>`;
+ <div class="card" style="padding:6px 10px">${L.length?`<div class="tw"><table class="tbl resp"><thead><tr><th>Hora</th><th>Paciente</th><th>Tipo</th><th>Situação</th><th></th></tr></thead><tbody>${L.map(a=>{const p=pacDe(a.pacienteId);const reg=p.registros.some(r=>r.agId===a.id);return `<tr class="clk" onclick="abrirProntuario('${p.id}','${a.id}')"><td data-l="Hora"><b>${a.hora}</b>${a.vaga==='encaixe'?' <span class="chip warn">encaixe</span>':''}</td><td data-l="Paciente"><b>${esc(p.nome)}</b><br><span class="fraco">${idade(p.nasc)}</span>${chipsSaude(p)}</td><td data-l="Tipo">${esc(tipoNome(a.tipoId))}</td><td data-l="Situação"><span class="chip ${STATUS[a.status].c}">${a.status==='confirmado'?'✓ ':''}${STATUS[a.status].n}</span> ${chipChegada(a)}${reg?' <span class="chip acc">com anotações</span>':''}</td><td data-l=""><button class="btn sm pri">${a.status==='atendido'?'Abrir':'Iniciar consulta'}</button></td></tr>`}).join('')}</tbody></table></div>`:'<div class="vazio">Nenhum atendimento neste dia. Use a busca acima para abrir o prontuário de qualquer paciente.</div>'}</div>`;
  const b=$('#pr-b');if(b&&innerWidth>900&&!UI.focoPront){b.focus();UI.focoPront=true}
 }
 /* Busca por nome: na tela Prontuário (alvo pr-r) e dentro da janela do prontuário (alvo prb-r) */
@@ -1558,6 +1591,7 @@ function abrirProntuario(pacId,agId){
  const p=pacDe(pacId);let a=agId?S.ags.find(x=>x.id===agId):null;
  /* aberto pela busca: se o paciente tem consulta hoje, as anotações ficam ligadas a ela */
  if(!a)a=S.ags.find(x=>x.pacienteId===p.id&&x.data===hoje()&&['agendado','confirmado','atendido'].includes(x.status))||null;
+ iniciarEspera(a);
  fecharTodos();
  PRF={pacId,agId:a?a.id:null,busca:''};
  PRF.el=modal('Prontuário · '+p.nome,'<div id="prf"></div>',[],{tela:true,antesFechar:w=>{if(anotacoesSujas()){guardarAnotacoes(()=>fechar(w));return false}}});
@@ -2549,7 +2583,7 @@ async function iniciarNuvem(){telaLogin('espera');
   if(ev==='TOKEN_REFRESHED'&&sessao)SESSAO=sessao});
  const{data}=await SB.auth.getSession();
  if(data.session&&!recuperando&&!/type=recovery/.test(location.hash))entrarNoSistema(data.session);else if(!recuperando)telaLogin('entrar');
- setInterval(()=>{if(SESSAO&&MEMBRO&&!document.hidden)nuvemSync()},20e3);
+ setInterval(()=>{if(SESSAO&&MEMBRO&&!document.hidden)nuvemSync()},10e3);
  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&SESSAO&&MEMBRO)nuvemSync()})}
 carregar().then(()=>{if(ONLINE)return iniciarNuvem();const[a,b]=faixa(UI.f.periodo);UI.f.de=a;UI.f.ate=b;render();if(bkpPendente())setTimeout(()=>fazerBackup(false),3000)});
 </script>

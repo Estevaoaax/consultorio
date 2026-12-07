@@ -1001,7 +1001,7 @@ function renderRodape(){
  ${typeof ONLINE!=='undefined'&&ONLINE&&SESSAO?`<span><span class="dot" style="background:${NV.erro?'var(--bad)':NV.vazia?'var(--warn)':'var(--ok)'}"></span>${NV.prog?esc(NV.prog):NV.erro?'Base online: sem conexão, as alterações sobem quando voltar ('+esc(NV.erro.slice(0,60))+')':NV.vazia?'Base online vazia':'Base online sincronizada às '+(NV.okEm?fmtDH(NV.okEm).slice(6):'—')}</span>`:''}
  <span><span class="dot" style="background:var(--accent)"></span>Pendências verificadas às ${ASS.em?fmtDH(ASS.em).slice(6):'—'}</span>
  <span><span class="dot" style="background:${assistido()||c?'var(--ok)':'var(--off)'}"></span>WhatsApp: ${assistido()?'envio assistido (sem custo)':c?'API conectada (simulação)':'API não conectada'}</span>
- ${S.exemplo&&ehAdmin()?'<button class="lnk" onclick="restaurar()">Restaurar dados de exemplo</button>':''}`;
+ ${S.exemplo&&ehAdmin()&&!ONLINE?'<button class="lnk" onclick="restaurar()">Restaurar dados de exemplo</button>':''}`;
 }
 function ir(v){UI.view=v;fecharMenu();render();window.scrollTo(0,0)}
 function recolher(){UI.recolhido=!UI.recolhido;render()}
@@ -2500,7 +2500,7 @@ const NUVEM={url:'https://rrlaosnhxdptvyysykbi.supabase.co',chave:'sb_publishabl
 const ONLINE=location.protocol==='https:'&&!!window.supabase;
 const NAO_SYNC=new Set(['versao','exemplo','salvoEm','perfis']);
 let SB=null,SESSAO=null,MEMBRO=null,SNAP=new Map();
-let NV={sujo:true,ultUpd:null,email:'',rodando:false,de_novo:false,erro:'',okEm:null,vazia:false,prog:''};
+let NV={pronto:false,sujo:true,ultUpd:null,email:'',rodando:false,de_novo:false,erro:'',okEm:null,vazia:false,prog:''};
 function hashTxt(s){let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619)}return(h>>>0).toString(36)+s.length.toString(36)}
 const itemId=x=>x&&x.id!=null?String(x.id):'h'+hashTxt(JSON.stringify(x));
 function linhasLocais(){const m=new Map();
@@ -2513,7 +2513,7 @@ async function nvGuardar(){await idbPut('nuvem',{email:NV.email,ultUpd:NV.ultUpd
 async function horaServidor(){const{data,error}=await SB.rpc('agora');if(error)throw error;return new Date(new Date(data).getTime()-10e3).toISOString()}
 const marcaMax=(a,b)=>!a?b:!b?a:(a>b?a:b);
 /* envia só o que mudou desde o último envio (comparação por assinatura de cada linha) */
-async function nuvemEnviar(rotulo){const L=linhasLocais();const up=[];
+async function nuvemEnviar(rotulo){if(S.exemplo)throw new Error('a base de exemplo nunca é enviada para a nuvem');const L=linhasLocais();const up=[];
  for(const [k,r] of L){const h=hashTxt(JSON.stringify(r.obj));if(SNAP.get(k)!==h)up.push({col:r.col,id:r.id,dados:r.obj,apagado:false,_k:k,_h:h})}
  for(const k of SNAP.keys())if(!L.has(k)){const i=k.indexOf('|');up.push({col:k.slice(0,i),id:k.slice(i+1),dados:null,apagado:true,_k:k,_h:null})}
  for(let i=0;i<up.length;i+=250){const lote=up.slice(i,i+250);
@@ -2541,7 +2541,7 @@ function nuvemAplicar(rows){let n=0;const L=linhasLocais();
  if(n&&Array.isArray(S.log))S.log.sort((a,b)=>(b.quando||'').localeCompare(a.quando||''));
  return n}
 /* troca de dados com a nuvem: primeiro sobe o que mudou aqui, depois baixa o que os outros mudaram */
-async function nuvemSync(){if(!ONLINE||!SESSAO||!MEMBRO||NV.vazia)return;if(NV.rodando){NV.de_novo=true;return}
+async function nuvemSync(){if(!ONLINE||!SESSAO||!MEMBRO||NV.vazia||!NV.pronto||S.exemplo)return;if(NV.rodando){NV.de_novo=true;return}
  NV.rodando=true;let mudou=0;
  try{if(NV.sujo){NV.sujo=false;try{await nuvemEnviar()}catch(e){NV.sujo=true;throw e}}
   if(!document.querySelector('.mback')){const t0=await horaServidor(),desde=NV.ultUpd||null;
@@ -2608,9 +2608,9 @@ async function loginEnviar(modo,f){const e=f.e?f.e.value.trim().toLowerCase():''
   const pt=/Invalid login/i.test(m)?'E-mail ou senha incorretos.':/not confirmed/i.test(m)?'E-mail ainda não confirmado: abra o link enviado para o seu e-mail.':/already registered/i.test(m)?'Este e-mail já tem senha. Use "Entrar" ou "Esqueci a senha".':/rate limit|security purposes/i.test(m)?'Muitas tentativas seguidas. Aguarde alguns minutos.':/should be different/i.test(m)?'A nova senha precisa ser diferente da senha inicial.':/at least|weak/i.test(m)?'Senha fraca: use ao menos 8 caracteres, misturando letras e números.':m;
   const box=$('#login .lmsg');if(box)box.innerHTML=esc(pt);else telaLogin(modo,esc(pt))}
  bt.disabled=false;return false}
-async function sair(){try{await nuvemSync()}catch(e){}await SB.auth.signOut();SESSAO=null;MEMBRO=null;telaLogin('entrar','Você saiu do sistema.')}
+async function sair(){try{await nuvemSync()}catch(e){}NV.pronto=false;await SB.auth.signOut();SESSAO=null;MEMBRO=null;telaLogin('entrar','Você saiu do sistema.')}
 let _entrando=false;
-async function entrarNoSistema(sessao){if(_entrando)return;_entrando=true;SESSAO=sessao;telaLogin('espera');
+async function entrarNoSistema(sessao){if(_entrando)return;_entrando=true;NV.pronto=false;SESSAO=sessao;telaLogin('espera');
  try{const email=norm(sessao.user.email||'');
   const{data,error}=await SB.from('membros').select('email,nome,perfil,ativo,trocar_senha').eq('email',email).maybeSingle();if(error)throw error;
   if(!data||!data.ativo){_entrando=false;await SB.auth.signOut();SESSAO=null;return telaLogin('entrar','O e-mail <b>'+esc(email)+'</b> não está liberado para este sistema. Peça ao Estevão para cadastrá-lo em Usuários e acessos.')}
@@ -2620,7 +2620,7 @@ async function entrarNoSistema(sessao){if(_entrando)return;_entrando=true;SESSAO
   else{NV.email=email;const ok=await nuvemBaixarTudo();NV.vazia=!ok;if(!ok){SNAP=new Map();NV.ultUpd=null}}
   window.AAX_PORTAL={email};identificar();
   $('#login').style.display='none';const[a,b]=faixa(UI.f.periodo);UI.f.de=a;UI.f.ate=b;render();
-  if(!NV.vazia)nuvemSync();if(bkpPendente())setTimeout(()=>fazerBackup(false),3000);
+  NV.pronto=true;if(!NV.vazia)nuvemSync();if(bkpPendente())setTimeout(()=>fazerBackup(false),3000);
  }catch(err){telaLogin('entrar','Não foi possível abrir a base online: '+esc(err.message||String(err))+'. Verifique a internet e tente de novo.')}
  _entrando=false}
 async function iniciarNuvem(){telaLogin('espera');

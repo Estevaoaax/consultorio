@@ -1991,7 +1991,8 @@ function alternarAtivo(id){const p=pacDe(id);
 /* ---------- Carga inicial: importação única da base real (Administrador) ---------- */
 const COL_P=['Código','Nome da criança','Data de nascimento','Sexo (F/M)','CPF da criança','Convênio (vazio = particular)','Nº carteirinha','Validade carteirinha','Alergias','TEA (Sim/Não/Em investigação)','Cuidados TEA','Observações','Responsável','Parentesco','WhatsApp do responsável','CPF do responsável','E-mail do responsável','Responsável 2','Parentesco 2','WhatsApp 2','Ciência LGPD (Sim/Não)','Aceite WhatsApp (Sim/Não)','Aceite mensagens de cuidado (Sim/Não)','Retorno indicado'];
 const COL_H=['Código do paciente','Data','Hora','Tipo ou motivo','Evolução / anotações','Peso (kg)','Altura (cm)','Perímetro cefálico (cm)','Conduta / prescrição','Profissional'];
-function col(r,nome){const n=norm(nome).replace(/\s*\(.*\)\s*$/,'');for(const k in r){if(norm(k).replace(/\s*\(.*\)\s*$/,'')===n)return r[k]}return''}
+/* aceita o cabeçalho completo do modelo (ex.: 'Evolução / anotações' responde por 'Evolução') */
+function col(r,nome){const lim=x=>norm(x).replace(/\s*\(.*\)\s*$/,''),n=lim(nome);for(const k in r){if(lim(k)===n)return r[k]}for(const k in r){if(lim(k).replace(/\s*\/.*$/,'')===n)return r[k]}return''}
 function lerData(v){if(v==null||v==='')return'';if(v instanceof Date&&!isNaN(v))return ymd(v);
  if(typeof v==='number'){const d=new Date(Math.round((v-25569)*864e5));return ymd(new Date(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate()))}
  const s=String(v).trim();let m=s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/),r=null;if(m)r=m[3]+'-'+pad(m[2])+'-'+pad(m[1]);else{m=s.match(/^(\d{4})-(\d{2})-(\d{2})/);if(m)r=m[1]+'-'+m[2]+'-'+m[3]}

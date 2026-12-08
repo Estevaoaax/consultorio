@@ -735,7 +735,7 @@ function hist(a,texto){(a.hist=a.hist||[]).push({quando:new Date().toISOString()
 /* o que a secretária não pode: editar preços, metas e indicadores, e trocar a forma de pagamento de consulta finalizada */
 const ehSecretaria=()=>usuario().perfil==='secretaria';
 const editaMetas=()=>!ehSecretaria()&&edita('painel');
-function idade(n,ate){if(!n)return'';const a=parse(n),b=ate?parse(ate):new Date();let m=(b.getFullYear()-a.getFullYear())*12+(b.getMonth()-a.getMonth());if(b.getDate()<a.getDate())m--;if(m<0)return'';if(m<1){const d=Math.floor((b-a)/864e5);return d+(d===1?' dia':' dias')}if(m<24)return m+(m===1?' mês':' meses');const y=Math.floor(m/12),r=m%12;return y+' anos'+(r?' e '+r+(r===1?' mês':' meses'):'')}
+function idade(n,ate){if(!n)return'';const a=parse(n),b=ate?parse(ate):new Date();let m=(b.getFullYear()-a.getFullYear())*12+(b.getMonth()-a.getMonth());if(b.getDate()<a.getDate())m--;if(m<0)return'';if(m<1){const d=Math.floor((b-a)/864e5);return d+(d===1?' dia':' dias')}if(m<12)return m+(m===1?' mês':' meses');const y=Math.floor(m/12),r=m%12;return y+(y===1?' ano':' anos')+(r?' e '+r+(r===1?' mês':' meses'):'')}
 const anos=n=>{const a=parse(n),b=new Date();let y=b.getFullYear()-a.getFullYear();if(b.getMonth()<a.getMonth()||(b.getMonth()===a.getMonth()&&b.getDate()<a.getDate()))y--;return y};
 const chipsSaude=p=>(p.alergias?' <span class="chip bad" title="Alergias: '+esc(p.alergias)+'">alergia</span>':'')+(p.tea==='sim'?' <span class="chip tea" title="'+esc(p.teaObs||'TEA')+'">TEA</span>':p.tea==='investigacao'?' <span class="chip tea" title="'+esc(p.teaObs||'TEA em investigação')+'">TEA em investigação</span>':'');
 
@@ -1623,6 +1623,9 @@ function formReg(reg,a,avulso){
  </div>
  <div class="acoes mt"><button class="btn" onclick="salvarReg(false)">Salvar anotações</button>${a&&a.status!=='atendido'?'<button class="btn pri" onclick="salvarReg(true)">Salvar e finalizar consulta</button>':''}</div>
  <p class="fraco">As anotações podem ser ajustadas só no mesmo dia, por quem as criou, e cada ajuste guarda a versão anterior. Nenhum registro é apagado.</p>`}
+/* leitura de uma das últimas consultas, em janela própria: não mexe nas anotações que estão sendo escritas */
+function verRegAnterior(id){const p=pacDe(PRF.pacId);const x=p&&p.registros.find(r=>r.id===id);if(!x)return;
+ modal('Consulta de '+fmtD(x.data)+(x.hora?' às '+x.hora:''),cardReg(x),[{txt:'Fechar consulta',cls:'pri'}],{largo:true})}
 function drawPront(){
  const p=pacDe(PRF.pacId),a=PRF.agId?S.ags.find(x=>x.id===PRF.agId):null,r=respPrincipal(p);
  const consultaHoje=a&&a.data<=hoje()&&['agendado','confirmado','atendido'].includes(a.status);
@@ -1640,7 +1643,7 @@ function drawPront(){
  <div class="fraco" style="margin-bottom:14px">Nascimento ${fmtD(p.nasc)} · Responsável: ${esc(r.nome)} (${esc(r.parentesco)}) · ${fmtFone(r.whats)}${a?` · <b>Consulta:</b> ${fmtD(a.data)} às ${a.hora}, ${esc(tipoNome(a.tipoId))} <span class="chip ${STATUS[a.status].c}">${STATUS[a.status].n}</span>`:''}</div>
  <div class="pront"><div>
   <div class="card" style="border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft)"><h3>Anotações da consulta atual<small>${consultaHoje?esc(tipoNome(a.tipoId))+' · '+fmtD(a.data)+' '+a.hora:'hoje, '+fmtD(hoje())}</small></h3>${area}</div>
-  <div class="card mt"><h3>Últimas consultas<small>${ultimas.length?'as '+ultimas.length+' mais recentes':''}</small></h3>${ultimas.length?ultimas.map(cardReg).join(''):'<div class="fraco">Primeira consulta: ainda não há histórico médico.</div>'}</div>
+  <div class="card mt"><h3>Últimas consultas<small>${ultimas.length?'as '+ultimas.length+' mais recentes':''}</small></h3>${ultimas.length?'<p class="fraco" style="margin:0 0 8px">Clique na consulta para ler as anotações.</p><div class="acoes" style="flex-wrap:wrap;justify-content:flex-start">'+ultimas.map(x=>'<button class="btn" onclick="verRegAnterior(\''+x.id+'\')"><b>'+fmtD(x.data)+'</b>&nbsp;· '+esc(x.tipoId?tipoNome(x.tipoId):x.motivo||'Registro')+'</button>').join('')+'</div>':'<div class="fraco">Primeira consulta: ainda não há histórico médico.</div>'}</div>
   ${graficosOMS(p)}
   <div class="sec" style="margin-top:20px">Histórico médico completo (${p.registros.length})</div>
   <input type="search" placeholder="Buscar no histórico (motivo, anotações, conduta)" value="${esc(PRF.busca)}" oninput="PRF.busca=this.value;document.getElementById('pr-lista').innerHTML=listaRegs()" style="margin-bottom:10px">

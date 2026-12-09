@@ -294,6 +294,7 @@ textarea{min-height:80px;resize:vertical}
 .reg .rt{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:13px;color:var(--muted);margin-bottom:6px}
 .reg .rt b{color:var(--ink)}
 .reg p{margin:4px 0;font-size:14px;white-space:pre-wrap}
+.cx-sec{font-weight:800;font-size:11.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--accent);padding-top:10px!important}tr.cx-alerta td{color:var(--warn);font-weight:700}tr.cx-desm td{background:var(--bad-soft)}tr.cx-atual td{background:var(--accent-soft)}
 .ag-res{max-height:260px;overflow:auto;margin-top:4px}.ag-res:empty{display:none}.ag-it{display:block;width:100%;text-align:left;border:1px solid var(--line);background:#fff;border-radius:8px;padding:7px 10px;margin-top:4px;cursor:pointer;font:inherit}.ag-it:hover,.ag-it.on{border-color:var(--accent);background:var(--accent-soft)}
 .btn.ok-btn{border-color:var(--ok);color:var(--ok);font-weight:700}
 .s-ag[draggable=true]{cursor:grab}body.arrastando .s-livre:not([disabled]){outline:2px dashed var(--accent);outline-offset:-2px}.s-livre.alvo{background:var(--accent-soft)!important}
@@ -476,7 +477,7 @@ function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a
 /* ---------- Ícones ---------- */
 const ICO={
  painel:'<path d="M3 3h7v9H3zM14 3h7v5h-7zM14 12h7v9h-7zM3 16h7v5H3z"/>',
- financeiro:'<path d="M12 2v20M17 6.5c0-1.9-2.2-3-5-3s-5 1.3-5 3.3S9 9.7 12 10.5s5 1.8 5 3.9-2.2 3.4-5 3.4-5-1.2-5-3"/>',
+ financeiro:'<path d="M12 2v20M17 6.5c0-1.9-2.2-3-5-3s-5 1.3-5 3.3S9 9.7 12 10.5s5 1.8 5 3.9-2.2 3.4-5 3.4-5-1.2-5-3"/>',caixa:'<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h4"/>',
  agenda:'<rect x="3" y="4.5" width="18" height="16.5" rx="2"/><path d="M8 2.5v4M16 2.5v4M3 10h18"/>',
  prontuario:'<path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4M9 12h7M9 16h7M12.5 8.5v5M10 11h5"/>',
  pacientes:'<circle cx="9" cy="8" r="3.6"/><path d="M2.5 20.5c0-3.8 3-6 6.5-6s6.5 2.2 6.5 6M16 4.6a3.6 3.6 0 010 7M21.5 20.5c0-2.8-1.6-4.8-3.8-5.6"/>',
@@ -492,6 +493,7 @@ const MODULOS=[
  {id:'painel',nome:'Painel de gestão',ic:'painel',sub:'O que a secretária precisa fazer e como está a agenda'},
  {id:'financeiro',nome:'Gestão financeira',ic:'financeiro',sub:'Faturamento, recebimentos e valores a receber'},
  {id:'agenda',nome:'Agenda',ic:'agenda',sub:'Horários, consultas e encaixes'},
+ {id:'caixa',nome:'Pagamentos do dia',ic:'caixa',sub:'Apontamento dos pagamentos e fechamento do mês'},
  {id:'prontuario',nome:'Prontuário',ic:'prontuario',sub:'Atendimentos do dia e histórico clínico dos pacientes'},
  {id:'pacientes',nome:'Pacientes',ic:'pacientes',sub:'Cadastro das crianças e dos responsáveis'},
  {id:'horarios',nome:'Horários',ic:'horarios',sub:'Abrir e fechar horários e encaixes'},
@@ -502,9 +504,9 @@ const MODULOS=[
    e Acesso Secretária (sem financeiro e prontuário; não edita preços, metas nem troca a forma de pagamento de consulta finalizada). */
 const PERFIS_NOME={admin:'Acesso Total',medica:'Acesso Médico',secretaria:'Acesso Secretária'};
 const PERFIS_FIXOS={
- admin:{painel:'editar',financeiro:'editar',agenda:'editar',prontuario:'editar',pacientes:'editar',horarios:'editar',whats:'editar',cadastros:'editar',usuarios:'editar'},
- medica:{painel:'editar',financeiro:'editar',agenda:'editar',prontuario:'editar',pacientes:'editar',horarios:'editar',whats:'editar',cadastros:'editar',usuarios:'nao'},
- secretaria:{painel:'editar',financeiro:'nao',agenda:'editar',prontuario:'nao',pacientes:'editar',horarios:'editar',whats:'editar',cadastros:'ver',usuarios:'nao'}};
+ admin:{painel:'editar',financeiro:'editar',agenda:'editar',caixa:'editar',prontuario:'editar',pacientes:'editar',horarios:'editar',whats:'editar',cadastros:'editar',usuarios:'editar'},
+ medica:{painel:'editar',financeiro:'editar',agenda:'editar',caixa:'editar',prontuario:'editar',pacientes:'editar',horarios:'editar',whats:'editar',cadastros:'editar',usuarios:'nao'},
+ secretaria:{painel:'editar',financeiro:'nao',agenda:'editar',caixa:'editar',prontuario:'nao',pacientes:'editar',horarios:'editar',whats:'editar',cadastros:'ver',usuarios:'nao'}};
 const NIVEIS={nao:'Sem acesso',ver:'Só visualizar',editar:'Visualizar e editar'};
 const STATUS={
  agendado:{n:'Marcado',c:'info'},confirmado:{n:'Confirmado',c:'ok'},atendido:{n:'Atendido',c:'off'},
@@ -1056,7 +1058,7 @@ function renderFiltros(){
 
 function renderView(){
  const v=$('#view');
- ({painel:vPainel,financeiro:vFinanceiro,agenda:vAgenda,prontuario:vProntuario,pacientes:vPacientes,horarios:vHorarios,whats:vWhats,cadastros:vCadastros,usuarios:vUsuarios})[UI.view](v);
+ ({painel:vPainel,financeiro:vFinanceiro,caixa:vCaixa,agenda:vAgenda,prontuario:vProntuario,pacientes:vPacientes,horarios:vHorarios,whats:vWhats,cadastros:vCadastros,usuarios:vUsuarios})[UI.view](v);
  renderNav();
 }
 function agsFiltradas(){const[ini,fim]=faixaAtual();const f=UI.f;
@@ -1272,11 +1274,87 @@ function vPainel(v){
 }
 
 /* =================== GESTÃO FINANCEIRA (sem acesso da secretária) =================== */
+/* =================== PAGAMENTOS DO DIA (pedido do Estevão, 09/12/2026) ===================
+   A secretária aponta, consulta a consulta, a forma e o valor recebido. A lista vem da agenda do dia:
+   mudou de horário, desmarcou ou remarcou, a tela acompanha. Fechamento parcial e total do mês e histórico por mês,
+   para conferir com a maquininha, o banco e outros sistemas. O apontamento é o mesmo "pagamento lançado" da Gestão financeira. */
+const CX_ST=['agendado','confirmado','atendido','faltou','remarcar','resolver'];
+const valPago=a=>a.pago?Number(a.valorPago??a.valor??0):0;
+const fimMes=m=>{const[y,mm]=m.split('-').map(Number);return ymd(new Date(y,mm,0))};
+const cxNomeMes=m=>{const[y,mm]=m.split('-').map(Number);const t=new Date(y,mm-1,1).toLocaleDateString('pt-BR',{month:'long',year:'numeric'});return t.charAt(0).toUpperCase()+t.slice(1)};
+function cxLinhas(d){return S.ags.filter(a=>a.data===d&&(CX_ST.includes(a.status)||a.pago)).sort((x,y)=>(x.hora+x.vaga).localeCompare(y.hora+y.vaga))}
+const cxPodeApontar=a=>edita('caixa')&&!a.pago&&a.data<=hoje()&&['agendado','confirmado','atendido'].includes(a.status);
+const cxFormaTravada=a=>a.cob!=='part'||(ehSecretaria()&&a.status==='atendido'&&!!a.forma);
+function cxResumo(ini,fim){const L=S.ags.filter(a=>a.data>=ini&&a.data<=fim);const sV=x=>x.reduce((s,a)=>s+Number(a.valor||0),0),sP=x=>x.reduce((s,a)=>s+valPago(a),0);
+ const prev=L.filter(a=>!['cancelado','remarcado','faltou'].includes(a.status)),pg=L.filter(a=>a.pago);
+ const pend=prev.filter(a=>!a.pago&&a.data<=hoje()),fut=prev.filter(a=>!a.pago&&a.data>hoje());
+ return{qPrev:prev.length,vPrev:sV(prev),qPg:pg.length,vPg:sP(pg),qPend:pend.length,vPend:sV(pend),qFut:fut.length,vFut:sV(fut),
+  formas:S.formas.map(f=>{const x=pg.filter(a=>a.forma===f.id);return{n:f.nome,q:x.length,v:sP(x)}}).filter(x=>x.q),
+  cobs:['part',...S.convenios.map(c=>c.id)].map(c=>{const x=pg.filter(a=>a.cob===c);return{n:cobNome(c),q:x.length,v:sP(x)}}).filter(x=>x.q)}}
+function cxCard(t,sub,R){const lin=(n,q,v,c)=>`<tr${c?` class="${c}"`:''}><td>${n}</td><td class="num">${q}</td><td class="num">${brl(v)}</td></tr>`;
+ return `<div class="card"><h3>${t}<small>${sub}</small></h3><div class="tw"><table class="tbl"><thead><tr><th></th><th class="num">Consultas</th><th class="num">Valor</th></tr></thead><tbody>
+ ${lin('Previsto na agenda',R.qPrev,R.vPrev)}${lin('<b>Apontado (recebido)</b>',R.qPg,R.vPg)}${lin('A apontar (até hoje)',R.qPend,R.vPend,R.qPend?'cx-alerta':'')}${R.qFut?lin('Ainda por acontecer',R.qFut,R.vFut):''}
+ ${R.formas.length?`<tr><td colspan="3" class="cx-sec">Apontado por forma de pagamento</td></tr>${R.formas.map(x=>lin(esc(x.n),x.q,x.v)).join('')}`:''}
+ ${R.cobs.length?`<tr><td colspan="3" class="cx-sec">Apontado por cobertura</td></tr>${R.cobs.map(x=>lin(esc(x.n),x.q,x.v)).join('')}`:''}
+ </tbody></table></div></div>`}
+function cxLinha(a,ed){const p=pacDe(a.pacienteId)||{nome:'—'};const st=STATUS[a.status]||{n:a.status,c:''};const conv=a.cob!=='part';
+ const forma=conv?'conv':a.forma;const desm=['cancelado','remarcado'].includes(a.status);
+ let fCel,vCel,acao;
+ if(a.pago){const dif=Number(a.valorPago??a.valor)!==Number(a.valor);
+  fCel=esc(formaNome(a.forma));vCel=`<b>${brl(valPago(a))}</b>${dif?' <span class="chip warn" title="Valor previsto: '+brl(a.valor)+'">diferente do previsto</span>':''}`;
+  acao=`<span class="chip ${desm?'bad':'ok'}">${desm?'Consulta desmarcada com pagamento: confira':'Apontado'}</span><div class="fraco" style="font-size:11.5px;margin-top:3px">${a.pgPor?esc(a.pgPor)+' · ':''}${a.pgEm?fmtDH(a.pgEm):a.pagoEm?fmtD(a.pagoEm):''}</div>${ed?`<button class="btn sm" style="margin-top:4px" onclick="cxDesfazer('${a.id}')">Desfazer</button>`:''}`}
+ else if(cxPodeApontar(a)){const travada=cxFormaTravada(a);const fs=conv?S.formas.filter(f=>f.id==='conv'):S.formas.filter(f=>f.ativo&&f.id!=='conv');
+  fCel=travada?esc(formaNome(forma))+(conv?'':'<div class="fraco" style="font-size:11.5px">consulta finalizada: a médica ajusta</div>'):`<select id="cxf-${a.id}"><option value="">Selecione…</option>${fs.map(f=>opt(f.id,f.nome,forma)).join('')}</select>`;
+  vCel=`<input id="cxv-${a.id}" type="number" min="0" step="0.01" inputmode="decimal" value="${a.valor??''}" style="width:110px">`;
+  acao=`${conv?`<label class="chk" style="margin:0 0 4px;font-size:12.5px"><input type="checkbox" id="cxc-${a.id}"> <span>Carteirinha conferida</span></label>`:''}<button class="btn sm pri" onclick="cxApontar('${a.id}')">Apontar</button>`}
+ else{fCel=esc(formaNome(forma)||'—');vCel='—';acao=a.status==='faltou'?'<span class="chip off">Faltou: sem pagamento</span>':a.data>hoje()?'<span class="fraco">Aponta no dia da consulta</span>':'<span class="fraco">—</span>'}
+ return `<tr class="${desm?'cx-desm':''}"><td data-l="Hora"><b>${a.hora}</b>${a.vaga==='encaixe'?' <span class="chip warn">encaixe</span>':''}</td>
+ <td data-l="Paciente"><b>${esc(p.nome)}</b><br><span class="fraco">${esc(tipoNome(a.tipoId))}</span></td>
+ <td data-l="Cobertura">${conv?'<span class="chip info">Convênio · '+esc(cobNome(a.cob))+'</span>':'<span class="chip">Particular</span>'}</td>
+ <td data-l="Consulta"><span class="chip ${st.c}">${st.n}</span></td>
+ <td data-l="Forma">${fCel}</td><td data-l="Previsto" class="num">${brl(a.valor)}</td><td data-l="Valor pago">${vCel}</td><td data-l="">${acao}</td></tr>`}
+function vCaixa(v){const d=UI.f.cxDia||(UI.f.cxDia=hoje());const ed=edita('caixa');const L=cxLinhas(d);
+ const m=d.slice(0,7),ini=m+'-01',fim=fimMes(m);const D=cxResumo(d,d),P=cxResumo(ini,d),T=cxResumo(ini,fim);
+ const meses=[...new Set(S.ags.map(a=>a.data.slice(0,7)))].filter(x=>x<=hoje().slice(0,7)).sort().reverse();
+ const fH=S.formas.filter(f=>f.ativo);
+ v.innerHTML=`<div class="cab"><div><h2>Pagamentos do dia</h2><p>A secretária aponta cada pagamento recebido. A lista vem da agenda: se a consulta mudar de horário, for desmarcada ou remarcada, esta tela acompanha sozinha.</p></div>
+  <div class="acoes"><button class="btn" onclick="cxIr(-1)" aria-label="Dia anterior">‹</button><input type="date" value="${d}" onchange="if(this.value){UI.f.cxDia=this.value;renderView()}" style="width:auto"><button class="btn" onclick="cxIr(1)" aria-label="Próximo dia">›</button><button class="btn" onclick="UI.f.cxDia=hoje();renderView()">Hoje</button><button class="btn" onclick="exportarCaixa()">Exportar Excel</button><button class="btn" onclick="window.print()">Imprimir ou PDF</button></div></div>
+ <div class="kpis">
+  <div class="card kpi"><div class="lbl">Consultas do dia</div><div class="val">${D.qPrev}</div><div class="ctx">${fmtD(d)} · ${DIAS[parse(d).getDay()]}</div></div>
+  <div class="card kpi acc"><div class="lbl">Apontado no dia</div><div class="val">${brl(D.vPg)}</div><div class="ctx">${D.qPg} pagamento(s)</div></div>
+  <div class="card kpi"><div class="lbl">A apontar no dia</div><div class="val">${D.qPend}</div><div class="ctx">previsto ${brl(D.vPend)}</div></div>
+  <div class="card kpi"><div class="lbl">Apontado no mês até ${fmtD(d).slice(0,5)}</div><div class="val">${brl(P.vPg)}</div><div class="ctx">${P.qPg} pagamento(s) em ${cxNomeMes(m).toLowerCase()}</div></div></div>
+ <div class="card mt"><h3>Apontamento · ${fmtD(d)}<small>${L.length} consulta(s) na agenda</small></h3>
+  ${L.length?`<div class="tw"><table class="tbl resp"><thead><tr><th>Hora</th><th>Paciente</th><th>Cobertura</th><th>Consulta</th><th>Forma de pagamento</th><th class="num">Previsto</th><th>Valor pago</th><th></th></tr></thead><tbody>${L.map(a=>cxLinha(a,ed)).join('')}</tbody></table></div>`:'<div class="vazio">Nenhuma consulta na agenda neste dia.</div>'}</div>
+ <div class="g2 mt">${cxCard('Fechamento parcial do mês','de '+fmtD(ini)+' até '+fmtD(d),P)}${cxCard('Fechamento total do mês',cxNomeMes(m)+' inteiro',T)}</div>
+ <div class="card mt"><h3>Histórico dos meses<small>valores apontados</small></h3>${meses.length?`<div class="tw"><table class="tbl resp"><thead><tr><th>Mês</th><th class="num">Previsto</th><th class="num">Apontado</th>${fH.map(f=>`<th class="num">${esc(f.nome)}</th>`).join('')}<th class="num">A apontar</th><th></th></tr></thead><tbody>
+  ${meses.map(x=>{const R=cxResumo(x+'-01',fimMes(x));const pf=id=>{const f=R.formas.find(y=>y.n===(S.formas.find(z=>z.id===id)||{}).nome);return f?brl(f.v):'—'};
+   return `<tr${x===m?' class="cx-atual"':''}><td data-l="Mês"><b>${cxNomeMes(x)}</b></td><td data-l="Previsto" class="num">${brl(R.vPrev)}<br><span class="fraco">${R.qPrev} consulta(s)</span></td><td data-l="Apontado" class="num"><b>${brl(R.vPg)}</b><br><span class="fraco">${R.qPg} pagamento(s)</span></td>${fH.map(f=>`<td data-l="${esc(f.nome)}" class="num">${pf(f.id)}</td>`).join('')}<td data-l="A apontar" class="num">${R.qPend?`<span class="chip warn">${R.qPend}</span>`:'—'}</td><td data-l=""><button class="btn sm" onclick="UI.f.cxDia='${x===hoje().slice(0,7)?hoje():fimMes(x)}';renderView()">Ver mês</button></td></tr>`}).join('')}
+  </tbody></table></div>`:'<div class="vazio">Ainda não há meses com consultas.</div>'}</div>`}
+function cxIr(n){UI.f.cxDia=addDays(UI.f.cxDia||hoje(),n);renderView()}
+function cxApontar(id){const a=S.ags.find(x=>x.id===id);if(!a||!cxPodeApontar(a))return;
+ const conv=a.cob!=='part';const fEl=$('#cxf-'+id),vEl=$('#cxv-'+id),cEl=$('#cxc-'+id);
+ const forma=conv?'conv':cxFormaTravada(a)?a.forma:(fEl?fEl.value:'');
+ const v=vEl&&vEl.value!==''?Number(vEl.value):NaN;
+ if(!forma)return toast('Escolha a forma de pagamento.','warn');
+ if(isNaN(v)||v<0)return toast('Informe o valor pago.','warn');
+ if(conv){if(!cEl||!cEl.checked)return toast('Convênio: confirme que a carteirinha foi apresentada e conferida.','warn');const p=pacDe(a.pacienteId)||{};a.cartConf={em:hoje(),por:usuario().nome,numero:p.carteirinha||''}}
+ const antF=a.forma;a.forma=forma;a.valorPago=v;a.pago=true;a.pagoEm=hoje();a.pgPor=usuario().nome;a.pgEm=new Date().toISOString();
+ hist(a,'Pagamento apontado: '+formaNome(forma)+', '+brl(v)+(v!==Number(a.valor)?' (previsto '+brl(a.valor)+')':'')+(antF&&antF!==forma?'. Forma alterada de '+formaNome(antF)+'.':'.')+(conv?' Carteirinha conferida.':''));
+ render();toast('Pagamento de '+((pacDe(a.pacienteId)||{}).nome||'')+' apontado: '+brl(v)+'.','ok')}
+function cxDesfazer(id){const a=S.ags.find(x=>x.id===id);if(!a||!a.pago||!edita('caixa'))return;
+ confirmar('Desfazer apontamento','Desfazer o pagamento apontado de <b>'+esc((pacDe(a.pacienteId)||{}).nome||'')+'</b> ('+brl(valPago(a))+', '+esc(formaNome(a.forma))+')? Fica registrado no histórico da consulta.','Desfazer',()=>{
+  const v=valPago(a);a.pago=false;delete a.pagoEm;delete a.valorPago;delete a.pgPor;delete a.pgEm;hist(a,'Apontamento de pagamento desfeito ('+brl(v)+').');render();toast('Apontamento desfeito.','ok')})}
+function exportarCaixa(){if(!window.XLSX)return toast('Biblioteca de Excel não carregou (sem internet?).','warn');
+ const d=UI.f.cxDia||hoje(),m=d.slice(0,7);
+ const rows=S.ags.filter(a=>a.data.slice(0,7)===m&&(CX_ST.includes(a.status)||a.pago)).sort((x,y)=>(x.data+x.hora).localeCompare(y.data+y.hora)).map(a=>({'Data':fmtD(a.data),'Hora':a.hora,'Paciente':(pacDe(a.pacienteId)||{}).nome||'','Tipo':tipoNome(a.tipoId),'Cobertura':a.cob==='part'?'Particular':'Convênio','Convênio':a.cob==='part'?'':cobNome(a.cob),'Situação da consulta':(STATUS[a.status]||{}).n||a.status,'Forma de pagamento':formaNome(a.forma),'Valor previsto':Number(a.valor||0),'Valor pago':a.pago?valPago(a):'','Apontado':a.pago?'Sim':'Não','Apontado por':a.pgPor||'','Apontado em':a.pgEm?fmtDH(a.pgEm):(a.pagoEm?fmtD(a.pagoEm):'')}));
+ const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rows),'Pagamentos');XLSX.writeFile(wb,'pagamentos-'+m+'.xlsx')}
+
 function vFinanceiro(v){
  const{L,ini,fim}=agsFiltradas();
  const val=L.filter(a=>a.status!=='cancelado'&&a.status!=='faltou');const soma=x=>x.reduce((s,a)=>s+Number(a.valor||0),0);
  const prev=soma(val),prevPart=soma(val.filter(a=>a.cob==='part'));
- const pagos=L.filter(a=>a.pago),receb=soma(pagos);
+ const pagos=L.filter(a=>a.pago),receb=pagos.reduce((s,a)=>s+valPago(a),0);
  const aRec=L.filter(a=>a.status==='atendido'&&!a.pago);const aReceber=soma(aRec);
  const futuras=soma(val.filter(a=>PENDENTES.includes(a.status)));
  const ticket=pagos.filter(a=>Number(a.valor)>0).length?receb/pagos.filter(a=>Number(a.valor)>0).length:0;
@@ -2742,6 +2820,7 @@ body.tutorial #tut-barra{display:flex}
 const TUT={on:false,fixo:null,alvo:null};
 const TUT_TELAS={
  painel:['Painel de gestão','É a central do dia: o sistema lê a agenda, os cadastros e o prontuário e transforma tudo em uma lista do que fazer agora, com o botão da ação ao lado.',['Abra o painel ao chegar e ao voltar do almoço.','Zere a lista "Fazer agora" de cima para baixo: confirmações, remarcações, desfechos e pagamentos.','Olhe as abas "Sem marcar há 6 meses" e "Aniversariantes": é ali que nascem consultas novas.','Confira os indicadores e a meta do mês: farol vermelho pede ação.'],'Painel vazio é sinal de trabalho em dia, não de sistema parado.'],
+ caixa:['Pagamentos do dia','Tela de apontamento dos pagamentos: a secretária registra, consulta a consulta, a forma e o valor recebido. Mostra o fechamento parcial e total do mês e o histórico dos meses, para conferir com a maquininha, o banco e outros sistemas.',['Ao receber, escolha a forma, confira o valor pago e clique em Apontar.','Convênio: marque que a carteirinha foi conferida.','No fim do dia, confira o total apontado com a maquininha e o PIX.'],'A lista vem da agenda: consulta desmarcada ou remarcada sai do dia sozinha. Pagamento apontado em consulta desmarcada aparece em vermelho para conferência.'],
  financeiro:['Gestão financeira','Mostra quanto o consultório faturou, recebeu e tem a receber no período dos filtros. Os números vêm das consultas da agenda e dos pagamentos lançados.',['Escolha o período nos filtros da barra lateral.','Compare Faturamento previsto com Recebido.','Resolva a lista "A receber": cada linha é um atendimento sem pagamento lançado.'],'Só aparece para quem tem acesso ao financeiro (a secretária não vê esta tela).'],
  agenda:['Agenda','Onde as consultas são marcadas, confirmadas, remarcadas e acompanhadas no dia. Cada horário tem uma vaga normal e uma vaga de encaixe.',['Use Dia para o atendimento de hoje e Semana para enxergar a ocupação.','Clique em um horário livre para agendar.','Marque "Chegou" quando o paciente entrar na clínica.','Acompanhe a aba Remarcações: nenhuma família pode ficar sem resposta.'],'As cores contam a história: azul marcado, verde confirmado, amarelo pediu para remarcar, vermelho precisa resolver.'],
  prontuario:['Prontuário','Registro clínico de cada paciente: anotações da consulta, medidas, conduta, retorno e a linha do tempo. Abrir o prontuário de quem chegou marca o início da consulta.',['Clique no paciente da lista do dia ou busque pelo nome.','Registre motivo, evolução, medidas e conduta.','Indique o retorno: ele vira pendência para a secretária agendar.'],'Só a médica e o administrador acessam o prontuário.'],

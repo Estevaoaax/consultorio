@@ -156,7 +156,7 @@ textarea{min-height:80px;resize:vertical}
 .s-ag .l1 b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
 .s-ag .l1 b.nomepac{text-decoration:underline;text-decoration-color:#c9d9d7;text-underline-offset:3px}
 .s-ag .l2{font-size:12.5px;color:var(--ink-2);margin-top:2px}
-.chip.chegou{background:#fde9d6;color:#a4510a}.chip.chegou.longa{background:var(--bad-soft);color:var(--bad)}.chip.chegou .crono{font-weight:800}.btn.chegar{background:#a4510a;border-color:#a4510a;color:#fff}.btn.chegar:hover{background:#8a4308}.s-ag .btn.chegar{padding:2px 10px;font-size:12px;margin-left:auto}
+.chip.chegou{background:#fde9d6;color:#a4510a}.chip.chegou.longa{background:var(--bad-soft);color:var(--bad)}.chip.chegou .crono{font-weight:800}.btn.chegar{background:#a4510a;border-color:#a4510a;color:#fff}.btn.chegar:hover{background:#8a4308}.s-ag .btn.chegar{padding:2px 10px;font-size:12px;margin-left:auto}.btn.completar{padding:2px 10px;font-size:12px;border-color:var(--warn);color:var(--warn);font-weight:700}
 .s-ag.st-agendado{background:#eaf0fa;border-color:#c7d5ec;border-left-color:var(--info)}
 .s-ag.st-confirmado{background:#d3ecdb;border-color:#9fd1b0;border-left-color:var(--ok)}
 .s-ag.st-atendido{background:#f3f3f3;border-left-color:var(--off)}
@@ -1320,9 +1320,11 @@ function passaFiltro(a){const f=UI.f;if(f.status!=='todos'&&a.status!==f.status)
  if(f.busca){const p=pacDe(a.pacienteId);const q=norm(f.busca);if(!norm(p&&p.nome).includes(q)&&!p.resps.some(r=>norm(r.nome).includes(q)))return false}return true}
 /* Clicar na consulta: quem tem acesso ao prontuário abre o prontuário (inicia o atendimento); os demais abrem os dados da consulta. */
 const abrirConsulta=id=>{const a=S.ags.find(x=>x.id===id);if(pode('prontuario'))abrirProntuario(a.pacienteId,a.id);else abrirAg(id)};
+/* cadastro incompleto na agenda: a secretária completa quando o paciente chega (pedido do Estevão, 09/12/2026) */
+const chipCadastro=(a,p)=>p&&PENDENTES.includes(a.status)&&pendCadastro(p)?`<span class="chip warn" title="Falta: ${esc(faltando(p).join(', '))}">Cadastro incompleto</span>${edita('pacientes')?`<button class="btn sm completar" onclick="event.stopPropagation();abrirPaciente('${p.id}',()=>render())" title="Abrir o cadastro para completar">Completar</button>`:''}`:'';
 function cardAg(a){const p=pacDe(a.pacienteId);const st=STATUS[a.status];
  return `<div class="s-ag st-${a.status} ${a.vaga==='encaixe'?'enc':''} ${passaFiltro(a)?'':'dim'}" onclick="abrirConsulta('${a.id}')" ${podeMover(a)?`draggable="true" ondragstart="arrastarAg(event,'${a.id}')"`:''} title="${pode('prontuario')?'Abrir prontuário e iniciar a consulta':'Abrir consulta'}">
- <div class="l1"><b class="${pode('prontuario')?'nomepac':''}">${esc(p?p.nome:'—')}</b><span class="chip ${st.c}">${a.status==='confirmado'?'✓ ':''}${st.n}</span>${chipChegada(a)}${chipsSaude(p)}${btnChegou(a)}</div>
+ <div class="l1"><b class="${pode('prontuario')?'nomepac':''}">${esc(p?p.nome:'—')}</b><span class="chip ${st.c}">${a.status==='confirmado'?'✓ ':''}${st.n}</span>${chipChegada(a)}${chipsSaude(p)}${chipCadastro(a,p)}${btnChegou(a)}</div>
  <div class="l2">${esc(tipoNome(a.tipoId))} · ${esc(cobNome(a.cob))} · ${brl(a.valor)}${a.pago?' · <span style="color:var(--ok);font-weight:700">pago</span>':''}</div></div>`}
 /* ---------- Chegada do paciente e tempo de espera (pedido do Estevão, 07/12/2026) ----------
    A secretária clica em "Chegou" no cartão da consulta de hoje. A agenda mostra "Chegou · aguardando N min" e o cronômetro corre

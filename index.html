@@ -630,6 +630,7 @@ function migrar(){
  if(!S.config.reativInicio)S.config.reativInicio=hoje();
  S.usuarios.forEach(u=>{if(u.cpf==null)u.cpf=''});
  carregarPrecosAIO();
+ limparFantasmas();
 }
 /* Tabela de preços do AIO (decisão do Estevão, 06/12/2026): o valor de cada convênio no AIO vale para todos os tipos de consulta;
    Retorno e Retorno Checagem Peso ficam com valor zero. Preenche só combinações que nunca foram preenchidas: o que a médica mudar ou apagar não volta. */
@@ -742,7 +743,7 @@ const ehSecretaria=()=>usuario().perfil==='secretaria';
 const editaMetas=()=>!ehSecretaria()&&edita('painel');
 function idade(n,ate){if(!n)return'';const a=parse(n),b=ate?parse(ate):new Date();let m=(b.getFullYear()-a.getFullYear())*12+(b.getMonth()-a.getMonth());if(b.getDate()<a.getDate())m--;if(m<0)return'';if(m<1){const d=Math.floor((b-a)/864e5);return d+(d===1?' dia':' dias')}if(m<12)return m+(m===1?' mês':' meses');const y=Math.floor(m/12),r=m%12;return y+(y===1?' ano':' anos')+(r?' e '+r+(r===1?' mês':' meses'):'')}
 const anos=n=>{const a=parse(n),b=new Date();let y=b.getFullYear()-a.getFullYear();if(b.getMonth()<a.getMonth()||(b.getMonth()===a.getMonth()&&b.getDate()<a.getDate()))y--;return y};
-const chipsSaude=p=>(p.alergias?' <span class="chip bad" title="Alergias: '+esc(p.alergias)+'">alergia</span>':'')+(p.tea==='sim'?' <span class="chip tea" title="'+esc(p.teaObs||'TEA')+'">TEA</span>':p.tea==='investigacao'?' <span class="chip tea" title="'+esc(p.teaObs||'TEA em investigação')+'">TEA em investigação</span>':'');
+const chipsSaude=p=>!p?'':(p.alergias?' <span class="chip bad" title="Alergias: '+esc(p.alergias)+'">alergia</span>':'')+(p.tea==='sim'?' <span class="chip tea" title="'+esc(p.teaObs||'TEA')+'">TEA</span>':p.tea==='investigacao'?' <span class="chip tea" title="'+esc(p.teaObs||'TEA em investigação')+'">TEA em investigação</span>':'');
 
 /* ---------- WhatsApp (simulação) ---------- */
 function textoModelo(m){return(S.whats.apps[3]?S.modelos[m]:MODELOS_PADRAO[m]).texto}
@@ -1058,7 +1059,8 @@ function renderFiltros(){
 
 function renderView(){
  const v=$('#view');
- ({painel:vPainel,financeiro:vFinanceiro,caixa:vCaixa,agenda:vAgenda,prontuario:vProntuario,pacientes:vPacientes,horarios:vHorarios,whats:vWhats,cadastros:vCadastros,usuarios:vUsuarios})[UI.view](v);
+ try{({painel:vPainel,financeiro:vFinanceiro,caixa:vCaixa,agenda:vAgenda,prontuario:vProntuario,pacientes:vPacientes,horarios:vHorarios,whats:vWhats,cadastros:vCadastros,usuarios:vUsuarios})[UI.view](v)}
+ catch(e){console.error('Falha ao montar a tela',UI.view,e);v.innerHTML='<div class="card"><h3>Esta tela encontrou um registro com problema</h3><p>Nenhum dado foi alterado. Recarregue a página. Se continuar, use outra aba (por exemplo, Semana) e avise o Estevão.</p><p class="fraco">Detalhe técnico: '+esc(e&&e.message||String(e))+'</p></div>'}
  renderNav();
 }
 function agsFiltradas(){const[ini,fim]=faixaAtual();const f=UI.f;
@@ -1400,7 +1402,8 @@ function passaFiltro(a){const f=UI.f;if(f.status!=='todos'&&a.status!==f.status)
 const abrirConsulta=id=>{const a=S.ags.find(x=>x.id===id);if(pode('prontuario'))abrirProntuario(a.pacienteId,a.id);else abrirAg(id)};
 /* cadastro incompleto na agenda: a secretária completa quando o paciente chega (pedido do Estevão, 09/12/2026) */
 const chipCadastro=(a,p)=>p&&PENDENTES.includes(a.status)&&pendCadastro(p)?`<span class="chip warn" title="Falta: ${esc(faltando(p).join(', '))}">Cadastro incompleto</span>${edita('pacientes')?`<button class="btn sm completar" onclick="event.stopPropagation();abrirPaciente('${p.id}',()=>render())" title="Abrir o cadastro para completar">Completar</button>`:''}`:'';
-function cardAg(a){const p=pacDe(a.pacienteId);const st=STATUS[a.status];
+function cardAg(a){try{return cardAg0(a)}catch(e){console.error('Consulta com problema',a&&a.id,e);return '<div class="s-ag" style="border-color:var(--bad)"><b>'+esc(a&&a.hora||'')+' · consulta com dado incompleto</b><br><span class="fraco">Avise o Estevão. Os demais horários seguem normais.</span></div>'}}
+function cardAg0(a){const p=pacDe(a.pacienteId);const st=STATUS[a.status];
  return `<div class="s-ag st-${a.status} ${a.vaga==='encaixe'?'enc':''} ${passaFiltro(a)?'':'dim'}" onclick="abrirConsulta('${a.id}')" ${podeMover(a)?`draggable="true" ondragstart="arrastarAg(event,'${a.id}')"`:''} title="${pode('prontuario')?'Abrir prontuário e iniciar a consulta':'Abrir consulta'}">
  <div class="l1"><b class="${pode('prontuario')?'nomepac':''}">${esc(p?p.nome:'—')}</b><span class="chip ${st.c}">${a.status==='confirmado'?'✓ ':''}${st.n}</span>${chipChegada(a)}${chipsSaude(p)}${chipCadastro(a,p)}${btnChegou(a)}</div>
  <div class="l2">${esc(tipoNome(a.tipoId))} · ${esc(cobNome(a.cob))} · ${brl(a.valor)}${a.pago?' · <span style="color:var(--ok);font-weight:700">pago</span>':''}</div></div>`}
@@ -2648,6 +2651,25 @@ let SB=null,SESSAO=null,MEMBRO=null,SNAP=new Map();
 let NV={pronto:false,sujo:true,ultUpd:null,email:'',rodando:false,de_novo:false,erro:'',okEm:null,vazia:false,prog:''};
 function hashTxt(s){let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619)}return(h>>>0).toString(36)+s.length.toString(36)}
 const itemId=x=>x&&x.id!=null?String(x.id):'h'+hashTxt(JSON.stringify(x));
+/* BLOQUEIO DEFINITIVO DE DADOS FICTÍCIOS NA BASE REAL (09/12/2026).
+   Um navegador que guardava consultas da base de exemplo as reenviou para a nuvem e a agenda "Dia" parou.
+   Regra: registro de exemplo (paciente p1/q1..., texto "dado fictício de exemplo", ou ligado a uma consulta de exemplo)
+   nunca é mostrado, nunca é enviado e é ignorado quando vem da nuvem. Nada é apagado da base por esta rotina. */
+const ID_EXEMPLO=/^[pq]\d{1,4}$/;
+let FANT=new Set();
+const FANTK=new Set((()=>{try{return JSON.parse(localStorage.getItem('cons-fantasmas')||'[]')}catch(e){return[]}})());
+function fantK(k){if(!FANTK.has(k)){FANTK.add(k);try{localStorage.setItem('cons-fantasmas',JSON.stringify([...FANTK]))}catch(e){}}}
+function ehFantasma(col,x){if(!x||typeof x!=='object'||Array.isArray(x))return false;
+ if(col==='pacientes')return ID_EXEMPLO.test(String(x.id||''));
+ if(x.pacienteId!=null&&ID_EXEMPLO.test(String(x.pacienteId)))return true;
+ if(col==='ags'&&(x.hist||[]).some(h=>/dado fict[ií]cio de exemplo|\(exemplo\)/i.test((h&&h.texto||'')+' '+(h&&h.por||''))))return true;
+ if(x.agId!=null&&FANT.has(String(x.agId)))return true;
+ return false}
+function limparFantasmas(){if(!S||S.exemplo)return 0;let n=0;
+ (S.ags||[]).forEach(a=>{if(ehFantasma('ags',a))FANT.add(String(a.id))});
+ for(const k of['pacientes','ags','mensagens','conversas','espera']){const arr=S[k];if(!Array.isArray(arr))continue;
+  for(let i=arr.length-1;i>=0;i--)if(ehFantasma(k,arr[i])){const key=k+'|'+itemId(arr[i]);fantK(key);try{SNAP.delete(key)}catch(e){}arr.splice(i,1);n++}}
+ if(n)console.warn('Registros fictícios ignorados neste navegador:',n);return n}
 function linhasLocais(){const m=new Map();
  for(const k of Object.keys(S)){if(NAO_SYNC.has(k))continue;const v=S[k];
   if(Array.isArray(v))for(const x of v){const id=itemId(x);m.set(k+'|'+id,{col:k,id,obj:x})}
@@ -2659,8 +2681,8 @@ async function horaServidor(){const{data,error}=await SB.rpc('agora');if(error)t
 const marcaMax=(a,b)=>!a?b:!b?a:(a>b?a:b);
 /* envia só o que mudou desde o último envio (comparação por assinatura de cada linha) */
 async function nuvemEnviar(rotulo){if(S.exemplo)throw new Error('a base de exemplo nunca é enviada para a nuvem');const L=linhasLocais();const up=[];
- for(const [k,r] of L){const h=hashTxt(JSON.stringify(r.obj));if(SNAP.get(k)!==h)up.push({col:r.col,id:r.id,dados:r.obj,apagado:false,_k:k,_h:h})}
- for(const k of SNAP.keys())if(!L.has(k)){const i=k.indexOf('|');up.push({col:k.slice(0,i),id:k.slice(i+1),dados:null,apagado:true,_k:k,_h:null})}
+ for(const [k,r] of L){if(ehFantasma(r.col,r.obj)){fantK(k);continue}const h=hashTxt(JSON.stringify(r.obj));if(SNAP.get(k)!==h)up.push({col:r.col,id:r.id,dados:r.obj,apagado:false,_k:k,_h:h})}
+ for(const k of [...SNAP.keys()])if(!L.has(k)){if(FANTK.has(k)){SNAP.delete(k);continue}const i=k.indexOf('|');up.push({col:k.slice(0,i),id:k.slice(i+1),dados:null,apagado:true,_k:k,_h:null})}
  for(let i=0;i<up.length;i+=250){const lote=up.slice(i,i+250);
   if(rotulo){NV.prog=rotulo+' '+Math.min(i+250,up.length)+' de '+up.length;try{renderRodape()}catch(e){}}
   const{error}=await SB.from('registros').upsert(lote.map(({_k,_h,...r})=>r),{onConflict:'col,id',returning:'minimal'});if(error)throw error;
@@ -2673,7 +2695,9 @@ async function nuvemLer(desde,rotulo){const rows=[];let de=0;const P=500;
  NV.prog='';return rows}
 /* aplica linhas vindas da nuvem; o que foi alterado aqui e ainda não subiu é mantido (sobe no próximo envio) */
 function nuvemAplicar(rows){let n=0;const L=linhasLocais();
+ rows.forEach(r=>{if(r.col==='ags'&&!r.apagado&&ehFantasma('ags',r.dados))FANT.add(String(r.id))});
  for(const r of rows){const k=r.col+'|'+r.id,loc=L.get(k);
+  if(!r.apagado&&r.col!=='_obj'&&ehFantasma(r.col,r.dados)){fantK(k);SNAP.delete(k);continue}
   if(loc&&SNAP.get(k)!==hashTxt(JSON.stringify(loc.obj)))continue;
   if(!r.apagado&&loc&&JSON.stringify(loc.obj)===JSON.stringify(r.dados))continue;
   if(r.col==='_obj'){if(r.apagado){delete S[r.id];SNAP.delete(k)}else{const a=S[r.id],b=r.dados;
@@ -2704,7 +2728,8 @@ async function nuvemBaixarTudo(){const t0=await horaServidor();const rows=await 
  const vivos=rows.filter(r=>!r.apagado);if(!vivos.length)return false;
  if(S&&!S.exemplo){try{await fazerBackup(true)}catch(e){}}
  const novo={versao:VERSAO,exemplo:false,salvoEm:null};SNAP=new Map();NV.ultUpd=null;
- NV.ultUpd=t0;for(const r of rows){if(r.apagado)continue;
+ NV.ultUpd=t0;rows.forEach(r=>{if(r.col==='ags'&&!r.apagado&&ehFantasma('ags',r.dados))FANT.add(String(r.id))});
+ for(const r of rows){if(r.apagado)continue;if(r.col!=='_obj'&&ehFantasma(r.col,r.dados)){fantK(r.col+'|'+r.id);continue}
   if(r.col==='_obj')novo[r.id]=r.dados;else(novo[r.col]=novo[r.col]||[]).push(r.dados)}
  S=novo;
  for(const k of['pacientes','ags','espera','mensagens','conversas','usuarios','convenios','tipos','formas','log'])if(!Array.isArray(S[k]))S[k]=[];

@@ -294,6 +294,7 @@ textarea{min-height:80px;resize:vertical}
 .reg .rt{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:13px;color:var(--muted);margin-bottom:6px}
 .reg .rt b{color:var(--ink)}
 .reg p{margin:4px 0;font-size:14px;white-space:pre-wrap}
+.btn.ok-btn{border-color:var(--ok);color:var(--ok);font-weight:700}
 .s-ag[draggable=true]{cursor:grab}body.arrastando .s-livre:not([disabled]){outline:2px dashed var(--accent);outline-offset:-2px}.s-livre.alvo{background:var(--accent-soft)!important}
 .reg .med{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;margin-top:6px}
 .graf-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
@@ -1555,7 +1556,8 @@ function abrirAg(id){
  if(ed&&podeChegada(a))b.push(`<button class="btn chegar" onclick="marcarChegada('${a.id}');fecharTodos()">Paciente chegou</button>`);
  if(ed&&a.chegouEm&&!a.inicioEm&&['agendado','confirmado'].includes(a.status))b.push(`<button class="btn" onclick="desfazerChegada('${a.id}')">Desfazer chegada</button>`);
  if(ed&&['agendado','confirmado'].includes(a.status)){
-  if(a.status==='agendado')b.push(`<button class="btn" onclick="mudarStatus('${a.id}','confirmado')">Confirmar</button>`);
+  if(a.status==='agendado')b.push(`<button class="btn ok-btn" onclick="mudarStatus('${a.id}','confirmado')">✓ Confirmar consulta</button>`);
+  if(a.status==='confirmado')b.push(`<button class="btn" onclick="retirarConfirmacao('${a.id}')">Retirar confirmação</button>`);
   if(a.data<=hoje())b.push(`<button class="btn" onclick="mudarStatus('${a.id}','atendido')">Marcar atendido</button><button class="btn" onclick="mudarStatus('${a.id}','faltou')">Faltou</button>`);
   if(S.whats.apps[1]&&a.data>hoje())b.push(`<button class="btn" onclick="reenviarConf('${a.id}');fecharTodos()">${a.confEnviada?'Reenviar':'Enviar'} confirmação</button>`);
  }
@@ -1589,6 +1591,10 @@ function abrirAg(id){
 }
 function fecharTodos(){$('#modais').innerHTML=''}
 function mudarStatus(id,st){const a=S.ags.find(x=>x.id===id);a.status=st;hist(a,{confirmado:'Confirmada pela secretária.',atendido:'Atendimento realizado.',faltou:'Paciente faltou.'}[st]||STATUS[st].n);if(st==='confirmado')a.confResposta=a.confResposta||'Confirmar (telefone)';fecharTodos();render();toast(STATUS[st].n+'.','ok')}
+/* volta a consulta confirmada para Marcado (pedido do Estevão, 09/12/2026) */
+function retirarConfirmacao(id){const a=S.ags.find(x=>x.id===id);if(!a||a.status!=='confirmado')return;
+ confirmar('Retirar confirmação','A consulta de <b>'+esc((pacDe(a.pacienteId)||{}).nome||'')+'</b> em '+fmtD(a.data)+' às '+a.hora+' volta para <b>Marcado (sem confirmação)</b>. O horário continua reservado.','Retirar confirmação',()=>{
+  a.status='agendado';delete a.confResposta;hist(a,'Confirmação retirada por '+usuario().nome+'.');fecharTodos();render();toast('Confirmação retirada: consulta volta para Marcado.','ok')})}
 function cancelarAg(id){const a=S.ags.find(x=>x.id===id);
  confirmar('Cancelar consulta','Cancelar a consulta de '+esc(pacDe(a.pacienteId).nome)+' em '+fmtD(a.data)+' às '+a.hora+'? O registro fica guardado no histórico.','Cancelar consulta',()=>{
   a.status='cancelado';hist(a,'Cancelada pela secretária.');S.conversas.filter(c=>c.agId===a.id&&c.status==='aberta').forEach(c=>c.status='resolvida');

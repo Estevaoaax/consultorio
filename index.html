@@ -294,6 +294,7 @@ textarea{min-height:80px;resize:vertical}
 .reg .rt{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:13px;color:var(--muted);margin-bottom:6px}
 .reg .rt b{color:var(--ink)}
 .reg p{margin:4px 0;font-size:14px;white-space:pre-wrap}
+.s-ag[draggable=true]{cursor:grab}body.arrastando .s-livre:not([disabled]){outline:2px dashed var(--accent);outline-offset:-2px}.s-livre.alvo{background:var(--accent-soft)!important}
 .reg .med{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;margin-top:6px}
 .graf-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .graf{border:1px solid var(--line);border-radius:12px;padding:10px 10px 8px;background:#fff;min-width:0}
@@ -1318,7 +1319,7 @@ function passaFiltro(a){const f=UI.f;if(f.status!=='todos'&&a.status!==f.status)
 /* Clicar na consulta: quem tem acesso ao prontuário abre o prontuário (inicia o atendimento); os demais abrem os dados da consulta. */
 const abrirConsulta=id=>{const a=S.ags.find(x=>x.id===id);if(pode('prontuario'))abrirProntuario(a.pacienteId,a.id);else abrirAg(id)};
 function cardAg(a){const p=pacDe(a.pacienteId);const st=STATUS[a.status];
- return `<div class="s-ag st-${a.status} ${a.vaga==='encaixe'?'enc':''} ${passaFiltro(a)?'':'dim'}" onclick="abrirConsulta('${a.id}')" title="${pode('prontuario')?'Abrir prontuário e iniciar a consulta':'Abrir consulta'}">
+ return `<div class="s-ag st-${a.status} ${a.vaga==='encaixe'?'enc':''} ${passaFiltro(a)?'':'dim'}" onclick="abrirConsulta('${a.id}')" ${podeMover(a)?`draggable="true" ondragstart="arrastarAg(event,'${a.id}')"`:''} title="${pode('prontuario')?'Abrir prontuário e iniciar a consulta':'Abrir consulta'}">
  <div class="l1"><b class="${pode('prontuario')?'nomepac':''}">${esc(p?p.nome:'—')}</b><span class="chip ${st.c}">${a.status==='confirmado'?'✓ ':''}${st.n}</span>${chipChegada(a)}${chipsSaude(p)}${btnChegou(a)}</div>
  <div class="l2">${esc(tipoNome(a.tipoId))} · ${esc(cobNome(a.cob))} · ${brl(a.valor)}${a.pago?' · <span style="color:var(--ok);font-weight:700">pago</span>':''}</div></div>`}
 /* ---------- Chegada do paciente e tempo de espera (pedido do Estevão, 07/12/2026) ----------
@@ -1372,9 +1373,9 @@ function linhaAgenda(d,h,ed){
  /* desmarcado: o horário fica livre, mas a agenda mostra quem desmarcou (como o cartão vinho do AIO) */
  const dm=!a?S.ags.filter(x=>x.data===d&&x.hora===h&&x.vaga==='normal'&&x.status==='cancelado'):[];
  const dmTx=dm.length?`<div class="s-desm" onclick="abrirAg('${dm[dm.length-1].id}')" title="Abrir a consulta desmarcada">Desmarcado${dm[dm.length-1].desmarcadoPor?' '+esc(dm[dm.length-1].desmarcadoPor):''}: <b>${dm.map(x=>esc((pacDe(x.pacienteId)||{}).nome||'—')).join(', ')}</b></div>`:'';
- if(a)n=cardAg(a);else if(s.aberto)n=(fut?`<button class="s-livre" ${ed?'':'disabled'} onclick="abrirAgendamento({data:'${d}',hora:'${h}',vaga:'normal'})">Livre${ed?' · agendar':''}</button>`:'<div class="s-fech">Horário passado, sem consulta</div>')+dmTx;
+ if(a)n=cardAg(a);else if(s.aberto)n=(fut?`<button class="s-livre" ${ed?'':'disabled'} ${ed?`ondragover="soltarSobre(event)" ondragleave="sairSobre(event)" ondrop="soltarAg(event,'${d}','${h}','normal')"`:''} onclick="abrirAgendamento({data:'${d}',hora:'${h}',vaga:'normal'})">Livre${ed?' · agendar':''}</button>`:'<div class="s-fech">Horário passado, sem consulta</div>')+dmTx;
  else n=`<div class="s-bloq">Fechado${s.alterado?' (ajuste manual)':''}</div>`;
- if(e)x=cardAg(e);else if(s.encaixe)x=fut?`<button class="s-livre enc" ${ed?'':'disabled'} onclick="abrirAgendamento({data:'${d}',hora:'${h}',vaga:'encaixe'})">Encaixe livre</button>`:'';
+ if(e)x=cardAg(e);else if(s.encaixe)x=fut?`<button class="s-livre enc" ${ed?'':'disabled'} ${ed?`ondragover="soltarSobre(event)" ondragleave="sairSobre(event)" ondrop="soltarAg(event,'${d}','${h}','encaixe')"`:''} onclick="abrirAgendamento({data:'${d}',hora:'${h}',vaga:'encaixe'})">Encaixe livre</button>`:'';
  else x=s.aberto?'<div class="s-fech">Encaixe fechado</div>':'';
  return `<div class="linha"><div class="h">${h}</div><div>${n}</div><div>${x}</div></div>`;
 }
@@ -1508,6 +1509,43 @@ function salvarAg(){
  return false;
 }
 
+/* ---------- Mudar data ou horário da consulta (pedido do Estevão, 09/12/2026) ----------
+   Mesmo dia: arrastar o cartão até um horário livre. Outro dia: na consulta, campos de data e horário (com Cancelar consulta).
+   A consulta é a mesma (não cria outra); o histórico guarda de onde para onde mudou. Mudou o dia: a confirmação é feita de novo. */
+const podeMover=a=>!!a&&edita('agenda')&&PENDENTES.includes(a.status)&&a.data>=hoje();
+function moverAg(id,d,h,v){const a=S.ags.find(x=>x.id===id);if(!podeMover(a))return 'Esta consulta não pode ser mudada.';
+ if(!d||!h)return 'Escolha a data e o horário.';
+ if(a.data===d&&a.hora===h&&a.vaga===v)return 'É o mesmo horário de agora.';
+ const s=slot(d,h);if(!(v==='encaixe'?s.encaixe:s.aberto))return 'Este horário está fechado.';
+ const o=agDe(d,h,v);if(o&&o.id!==a.id)return 'Este horário já está ocupado.';
+ if(horasAte(d,h)<=0)return 'Este horário já passou.';
+ if(d!==a.data&&S.ags.some(x=>x.id!==a.id&&x.pacienteId===a.pacienteId&&x.data===d&&PENDENTES.includes(x.status)))return 'Este paciente já tem consulta marcada neste dia.';
+ const de=fmtD(a.data)+' '+a.hora+(a.vaga==='encaixe'?' (encaixe)':''),para=fmtD(d)+' '+h+(v==='encaixe'?' (encaixe)':''),mudouDia=d!==a.data;
+ a.data=d;a.hora=h;a.vaga=v;
+ if(mudouDia){delete a.confEnviada;delete a.confResposta;a.lembrete=false;delete a.chegouEm;delete a.chegouPor;delete a.inicioEm;if(a.status==='confirmado')a.status='agendado'}
+ if(a.status==='remarcar'||a.status==='resolver')a.status='agendado';
+ hist(a,'Data/horário alterado de '+de+' para '+para+'.');
+ logar('Agenda',((pacDe(a.pacienteId)||{}).nome||'')+': consulta mudada de '+de+' para '+para);
+ return null}
+function mvOpc(id){const a=S.ags.find(x=>x.id===id);const d=($('#mv-d')||{}).value||a.data,v=($('#mv-v')||{}).value||a.vaga;
+ const L=livres(d,v);if(d===a.data&&v===a.vaga&&!L.includes(a.hora))L.unshift(a.hora);L.sort();
+ const sel=$('#mv-h');if(!sel)return;const atual=d===a.data&&v===a.vaga?a.hora:(L[0]||'');
+ sel.innerHTML=L.length?L.map(h=>opt(h,h+(d===a.data&&v===a.vaga&&h===a.hora?' (atual)':''),atual)).join(''):'<option value="">Sem horário livre</option>';
+ $('#mv-dica').textContent=d?DIAS[parse(d).getDay()]+' · '+livres(d,v).length+' livre(s)':''}
+function mvSalvar(id){const d=$('#mv-d').value,v=$('#mv-v').value,h=$('#mv-h').value;
+ const e=moverAg(id,d,h,v);if(e)return toast(e,'warn');
+ UI.dia=d;fecharTodos();render();toast('Consulta mudada para '+fmtD(d)+' às '+h+'.','ok')}
+let ARR=null;
+function arrastarAg(ev,id){ARR=id;try{ev.dataTransfer.effectAllowed='move';ev.dataTransfer.setData('text/plain',id)}catch(e){}document.body.classList.add('arrastando')}
+function soltarSobre(ev){if(ARR){ev.preventDefault();ev.currentTarget.classList.add('alvo')}}
+function sairSobre(ev){ev.currentTarget.classList.remove('alvo')}
+function soltarAg(ev,d,h,v){ev.preventDefault();ev.currentTarget.classList.remove('alvo');document.body.classList.remove('arrastando');const id=ARR;ARR=null;
+ const a=S.ags.find(x=>x.id===id);if(!a)return;
+ if(a.data!==d)return toast('Para mudar o dia, clique na consulta e use "Mudar data ou horário".','warn');
+ confirmar('Mudar horário','Mudar a consulta de <b>'+esc((pacDe(a.pacienteId)||{}).nome||'')+'</b> de '+a.hora+(a.vaga==='encaixe'?' (encaixe)':'')+' para <b>'+h+'</b>'+(v==='encaixe'?' (encaixe)':'')+'?','Mudar horário',()=>{
+  const e=moverAg(id,d,h,v);if(e)return toast(e,'warn');render();toast('Consulta mudada para '+h+'.','ok')})}
+document.addEventListener('dragend',()=>{ARR=null;document.body.classList.remove('arrastando');document.querySelectorAll('.s-livre.alvo').forEach(x=>x.classList.remove('alvo'))});
+
 /* ---------- Detalhe da consulta (dados operacionais e pagamento) ---------- */
 function abrirAg(id){
  const a=S.ags.find(x=>x.id===id);if(!a)return;const p=pacDe(a.pacienteId),r=respPrincipal(p);const ed=edita('agenda');
@@ -1521,12 +1559,18 @@ function abrirAg(id){
   if(a.data<=hoje())b.push(`<button class="btn" onclick="mudarStatus('${a.id}','atendido')">Marcar atendido</button><button class="btn" onclick="mudarStatus('${a.id}','faltou')">Faltou</button>`);
   if(S.whats.apps[1]&&a.data>hoje())b.push(`<button class="btn" onclick="reenviarConf('${a.id}');fecharTodos()">${a.confEnviada?'Reenviar':'Enviar'} confirmação</button>`);
  }
- if(ed&&PENDENTES.includes(a.status))b.push(`<button class="btn" onclick="abrirAgendamento({remarcarDe:'${a.id}'})">Remarcar</button><button class="btn perigo" onclick="cancelarAg('${a.id}')">Cancelar consulta</button>`);
+ if(ed&&PENDENTES.includes(a.status)&&!podeMover(a))b.push(`<button class="btn" onclick="abrirAgendamento({remarcarDe:'${a.id}'})">Remarcar</button><button class="btn perigo" onclick="cancelarAg('${a.id}')">Cancelar consulta</button>`);
  if(ed&&a.status==='atendido'&&!a.pago)b.push(`<button class="btn pri" onclick="registrarPg('${a.id}')">Lançar pagamento</button>`);
  const msgR=a.confEnviada&&a.confEnviada!=='hist'?S.mensagens.find(m=>m.id===a.confEnviada):null;
  modal('Consulta · '+fmtD(a.data)+' às '+a.hora,`
  ${a.status==='resolver'?'<div class="aviso" style="margin-bottom:12px"><b>O horário foi fechado.</b> O fechamento prevalece. Fale com a família e remarque ou cancele.</div>':''}
  ${a.status==='remarcar'?'<div class="aviso" style="margin-bottom:12px"><b>A família pediu para remarcar pelo WhatsApp.</b> Combine o novo horário na conversa e use Remarcar.</div>':''}
+ ${podeMover(a)?`<div class="card" style="margin-bottom:14px;border-color:var(--accent)"><h3 style="margin:0 0 8px">Mudar data ou horário</h3>
+  <div class="fg3"><div class="campo"><label>Data</label><input type="date" id="mv-d" min="${hoje()}" value="${a.data}" onchange="mvOpc('${a.id}')"></div>
+  <div class="campo"><label>Vaga</label><select id="mv-v" onchange="mvOpc('${a.id}')">${opt('normal','Horário normal',a.vaga)}${opt('encaixe','Encaixe',a.vaga)}</select></div>
+  <div class="campo"><label>Horário</label><select id="mv-h"></select><div class="dica" id="mv-dica"></div></div></div>
+  <div class="acoes"><button class="btn pri" onclick="mvSalvar('${a.id}')">Salvar nova data e horário</button><button class="btn perigo" onclick="cancelarAg('${a.id}')">Cancelar consulta</button></div>
+  <p class="fraco" style="margin:8px 0 0">No mesmo dia, também dá para arrastar a consulta na agenda até um horário livre.</p></div>`:''}
  <dl class="dl">
   <dt>Situação</dt><dd><span class="chip ${STATUS[a.status].c}">${STATUS[a.status].n}</span> ${chipChegada(a)} ${a.vaga==='encaixe'?'<span class="chip warn">encaixe</span>':''} ${a.pago?'<span class="chip ok">pago em '+fmtD(a.pagoEm)+'</span>':''}</dd>
   <dt>Paciente</dt><dd><b>${esc(p.nome)}</b> · ${idade(p.nasc)}${chipsSaude(p)}${p.alergias?`<br><span style="color:var(--bad);font-weight:700">Alergias: ${esc(p.alergias)}</span>`:''}</dd>
@@ -1541,6 +1585,7 @@ function abrirAg(id){
  <div class="sec mt">Histórico da consulta</div>
  <ul class="hist">${(a.hist||[]).slice().reverse().map(h=>`<li>${esc(h.texto)}<small>${fmtDH(h.quando)} · ${esc(h.por)}</small></li>`).join('')}</ul>
  ${msgs.length?`<div class="sec">Mensagens de WhatsApp</div><div class="fone">${msgs.map(m=>`<div class="bolha ${m.direcao==='entrada'?'ent':''}">${esc(m.texto)}<div class="fraco" style="font-size:11px;margin-top:4px">${fmtDH(m.quando)} · ${esc(m.status)}</div></div>${m.botoes?`<div class="bbtns">${m.botoes.map(x=>`<span>${esc(x)}</span>`).join('')}</div>`:''}`).join('')}</div>`:''}`,[],{largo:true,fecharFora:true});
+ if(podeMover(a))mvOpc(a.id);
 }
 function fecharTodos(){$('#modais').innerHTML=''}
 function mudarStatus(id,st){const a=S.ags.find(x=>x.id===id);a.status=st;hist(a,{confirmado:'Confirmada pela secretária.',atendido:'Atendimento realizado.',faltou:'Paciente faltou.'}[st]||STATUS[st].n);if(st==='confirmado')a.confResposta=a.confResposta||'Confirmar (telefone)';fecharTodos();render();toast(STATUS[st].n+'.','ok')}

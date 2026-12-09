@@ -294,6 +294,7 @@ textarea{min-height:80px;resize:vertical}
 .reg .rt{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:13px;color:var(--muted);margin-bottom:6px}
 .reg .rt b{color:var(--ink)}
 .reg p{margin:4px 0;font-size:14px;white-space:pre-wrap}
+.ag-res{max-height:260px;overflow:auto;margin-top:4px}.ag-res:empty{display:none}.ag-it{display:block;width:100%;text-align:left;border:1px solid var(--line);background:#fff;border-radius:8px;padding:7px 10px;margin-top:4px;cursor:pointer;font:inherit}.ag-it:hover,.ag-it.on{border-color:var(--accent);background:var(--accent-soft)}
 .btn.ok-btn{border-color:var(--ok);color:var(--ok);font-weight:700}
 .s-ag[draggable=true]{cursor:grab}body.arrastando .s-livre:not([disabled]){outline:2px dashed var(--accent);outline-offset:-2px}.s-livre.alvo{background:var(--accent-soft)!important}
 .reg .med{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;margin-top:6px}
@@ -1437,8 +1438,17 @@ function abrirAgendamento(o={}){
  AGF.el=modal(rem?'Remarcar consulta':'Nova consulta','<div class="erros" id="ag-err"></div><div id="agf"></div>',[{txt:'Fechar'},{txt:rem?'Confirmar remarcação':'Agendar consulta',cls:'pri',fn:salvarAg}],{largo:true});
  drawAg();
 }
-function opcoesPac(){const q=norm(AGF.busca),qd=digitos(AGF.busca);
- const L=S.pacientes.filter(p=>p.ativo&&(!q||norm(p.nome).includes(q)||p.resps.some(r=>norm(r.nome).includes(q)||(qd.length>=4&&digitos(r.whats).includes(qd))))).sort((a,b)=>a.nome.localeCompare(b.nome));
+/* busca do agendamento (corrigida em 09/12/2026): cada palavra pode estar em qualquer ordem; o resultado aparece logo abaixo da caixa */
+function buscaPacAg(busca){const pal=norm(busca).split(/\s+/).filter(Boolean),qd=digitos(busca);
+ return S.pacientes.filter(p=>{if(!p.ativo)return false;if(!pal.length)return true;
+  const txt=norm(p.nome)+' '+(p.resps||[]).map(r=>norm(r.nome||'')).join(' ');
+  return pal.every(w=>txt.includes(w))||(qd.length>=4&&(p.resps||[]).some(r=>digitos(r.whats||'').includes(qd)))}).sort((a,b)=>a.nome.localeCompare(b.nome))}
+function agBuscar(v){AGF.busca=v;document.getElementById('ag-pac').innerHTML=opcoesPac();document.getElementById('ag-res').innerHTML=agResultados()}
+function agResultados(){const q=(AGF.busca||'').trim();if(q.length<2)return'';const L=buscaPacAg(q);
+ if(!L.length)return'<div class="fraco" style="padding:8px 4px">Nenhum paciente ativo encontrado. Confira a grafia ou cadastre um novo.</div>';
+ return L.slice(0,15).map(p=>{const r=respPrincipal(p);return`<button type="button" class="ag-it${p.id===AGF.pacienteId?' on':''}" onclick="AGF.busca='';agSet('pacienteId','${p.id}')"><b>${esc(p.nome)}</b> · ${idade(p.nasc)}<br><span class="fraco">Resp.: ${esc(r.nome)}${r.whats?' · '+fmtFone(r.whats):''}</span></button>`}).join('')+(L.length>15?`<div class="fraco" style="padding:6px 4px">Mais ${L.length-15} paciente(s): digite mais letras do nome.</div>`:'')}
+function opcoesPac(){
+ const L=buscaPacAg(AGF.busca||'');
  if(AGF.pacienteId&&!L.find(p=>p.id===AGF.pacienteId)){const p=pacDe(AGF.pacienteId);if(p)L.unshift(p)}
  return '<option value="">Selecione o paciente…</option>'+L.map(p=>opt(p.id,p.nome+' · '+idade(p.nasc)+' · resp. '+respPrincipal(p).nome+(pendCadastro(p)?' · cadastro incompleto':''),AGF.pacienteId)).join('')}
 function agSet(k,v){AGF[k]=v;
@@ -1463,7 +1473,7 @@ function drawAg(){
  </div>
  <div class="sec">Paciente</div>
  <div class="fg">
-  <div class="campo"><label>Buscar</label><input type="search" placeholder="Nome, responsável ou WhatsApp" value="${esc(f.busca)}" oninput="AGF.busca=this.value;document.getElementById('ag-pac').innerHTML=opcoesPac()"></div>
+  <div class="campo"><label>Buscar paciente</label><input type="search" id="ag-busca" placeholder="Digite o nome, o responsável ou o WhatsApp" value="${esc(f.busca)}" oninput="agBuscar(this.value)" autocomplete="off"><div id="ag-res" class="ag-res">${agResultados()}</div></div>
   <div class="campo"><label>Paciente <span class="ob">*</span></label><select id="ag-pac" onchange="agSet('pacienteId',this.value)">${opcoesPac()}</select></div>
  </div>
  <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px">${edita('pacientes')?`<button class="btn sm" onclick="abrirPaciente(null,np=>{agSet('pacienteId',np.id)})">+ Cadastrar novo paciente</button>`:''}${p?`<button class="btn sm" onclick="abrirPaciente('${p.id}',()=>drawAg())">Ver ou editar cadastro</button>`:''}</div>

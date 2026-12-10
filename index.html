@@ -294,6 +294,7 @@ textarea{min-height:80px;resize:vertical}
 .reg .rt{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:13px;color:var(--muted);margin-bottom:6px}
 .reg .rt b{color:var(--ink)}
 .reg p{margin:4px 0;font-size:14px;white-space:pre-wrap}
+.btn.choque{padding:2px 8px;font-size:12px;border-color:var(--bad);color:var(--bad);font-weight:700;background:var(--bad-soft)}.choque-box{border-color:var(--bad);background:var(--bad-soft);padding:10px 14px;margin-bottom:10px}
 .cx-sec{font-weight:800;font-size:11.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--accent);padding-top:10px!important}tr.cx-alerta td{color:var(--warn);font-weight:700}tr.cx-desm td{background:var(--bad-soft)}tr.cx-atual td{background:var(--accent-soft)}
 .ag-res{max-height:260px;overflow:auto;margin-top:4px}.ag-res:empty{display:none}.ag-it{display:block;width:100%;text-align:left;border:1px solid var(--line);background:#fff;border-radius:8px;padding:7px 10px;margin-top:4px;cursor:pointer;font:inherit}.ag-it:hover,.ag-it.on{border-color:var(--accent);background:var(--accent-soft)}
 .btn.ok-btn{border-color:var(--ok);color:var(--ok);font-weight:700}
@@ -692,7 +693,22 @@ function dentroPadrao(d,h,cfg){const c=cfg||S.config;const e=expDia(d,c);if(!e)r
 function feriadoCfg(d,c){if(c===S.config)return feriado(d);const old=S.config;S.config=c;const r=feriado(d);S.config=old;return r}
 const encPadrao=c=>(c||S.config).encaixePadrao==='liberado';
 function slot(d,h,cfg){const o=S.slots[d+'|'+h]||{};const padrao=dentroPadrao(d,h,cfg);const aberto=o.aberto!=null?o.aberto:padrao;const encaixe=aberto&&(o.encaixe!=null?o.encaixe:encPadrao(cfg));return{aberto,encaixe,padrao,alterado:o.aberto!=null||o.encaixe!=null}}
-const agDe=(d,h,v)=>S.ags.find(a=>a.data===d&&a.hora===h&&a.vaga===v&&ATIVOS.includes(a.status));
+/* CHOQUE DE HORÁRIO (10/12/2026): duas consultas ativas na mesma vaga apareciam diferentes em cada navegador,
+   porque cada um mostrava a primeira que tinha na memória. Agora todos escolhem igual (atendida > confirmada > demais; depois a mais antiga)
+   e o cartão avisa que há choque, com o botão para resolver. */
+const RANK_ST={atendido:0,confirmado:1,agendado:2,remarcar:3,resolver:4,faltou:5};
+const agsNoSlot=(d,h,v)=>S.ags.filter(a=>a.data===d&&a.hora===h&&(a.vaga||'normal')===v&&ATIVOS.includes(a.status))
+ .sort((x,y)=>(RANK_ST[x.status]-RANK_ST[y.status])||String(x.criadoEm||'').localeCompare(String(y.criadoEm||''))||String(x.id).localeCompare(String(y.id)));
+const agDe=(d,h,v)=>agsNoSlot(d,h,v)[0];
+function choques(de){const m={};S.ags.forEach(a=>{if(a.data>=de&&ATIVOS.includes(a.status)){const k=a.data+'|'+a.hora+'|'+(a.vaga||'normal');(m[k]=m[k]||[]).push(a)}});
+ return Object.keys(m).filter(k=>m[k].length>1).sort().map(k=>{const[d,h,v]=k.split('|');return{d,h,v,L:agsNoSlot(d,h,v)}})}
+function verChoque(d,h,v){const L=agsNoSlot(d,h,v);
+ modal('Duas consultas no mesmo horário','<p><b>'+fmtD(d)+' às '+h+(v==='encaixe'?' (encaixe)':'')+'</b> tem '+L.length+' consultas marcadas na mesma vaga. Abra cada uma e mude o horário ou cancele a que não vale.</p>'+L.map(a=>{const p=pacDe(a.pacienteId)||{};const st=STATUS[a.status]||{n:a.status,c:''};
+  return '<div class="card" style="margin:8px 0;padding:10px"><b>'+esc(p.nome||'—')+'</b> <span class="chip '+st.c+'">'+st.n+'</span><div class="fraco" style="font-size:12.5px;margin:4px 0">'+esc(((a.hist||[])[0]||{}).texto||'')+' · '+esc(((a.hist||[]).slice(-1)[0]||{}).texto||'')+'</div><button class="btn sm" onclick="fecharTodos();abrirAg(\''+a.id+'\')">Abrir esta consulta</button></div>'}).join(''),[{txt:'Fechar'}])}
+/* antes de gravar, confere na base online se outra pessoa já ocupou a vaga (evita duas pessoas marcarem ao mesmo tempo) */
+async function vagaLivreNaNuvem(d,h,v,ignorar){if(typeof ONLINE==='undefined'||!ONLINE||!SB||!SESSAO||!NV.pronto)return true;
+ try{const{data,error}=await SB.from('registros').select('id,dados').eq('col','ags').eq('apagado',false).eq('dados->>data',d).eq('dados->>hora',h);if(error)return true;
+  return !data.some(r=>r.dados&&!ignorar.includes(r.id)&&(r.dados.vaga||'normal')===v&&ATIVOS.includes(r.dados.status)&&!ehFantasma('ags',r.dados)&&!S.ags.some(x=>x.id===r.id&&!ATIVOS.includes(x.status)))}catch(e){return true}}
 const horasAte=(d,h)=>(new Date(d+'T'+h+':00')-Date.now())/36e5;
 function livres(d,vaga){return HORAS.filter(h=>{const s=slot(d,h);return(vaga==='encaixe'?s.encaixe:s.aberto)&&!agDe(d,h,vaga)&&horasAte(d,h)>0})}
 function semanaDe(d){const w=parse(d).getDay()||7;const ini=addDays(d,1-w);return[...Array(7)].map((_,i)=>addDays(ini,i))}
@@ -1405,7 +1421,7 @@ const chipCadastro=(a,p)=>p&&PENDENTES.includes(a.status)&&pendCadastro(p)?`<spa
 function cardAg(a){try{return cardAg0(a)}catch(e){console.error('Consulta com problema',a&&a.id,e);return '<div class="s-ag" style="border-color:var(--bad)"><b>'+esc(a&&a.hora||'')+' · consulta com dado incompleto</b><br><span class="fraco">Avise o Estevão. Os demais horários seguem normais.</span></div>'}}
 function cardAg0(a){const p=pacDe(a.pacienteId);const st=STATUS[a.status];
  return `<div class="s-ag st-${a.status} ${a.vaga==='encaixe'?'enc':''} ${passaFiltro(a)?'':'dim'}" onclick="abrirConsulta('${a.id}')" ${podeMover(a)?`draggable="true" ondragstart="arrastarAg(event,'${a.id}')"`:''} title="${pode('prontuario')?'Abrir prontuário e iniciar a consulta':'Abrir consulta'}">
- <div class="l1"><b class="${pode('prontuario')?'nomepac':''}">${esc(p?p.nome:'—')}</b><span class="chip ${st.c}">${a.status==='confirmado'?'✓ ':''}${st.n}</span>${chipChegada(a)}${chipsSaude(p)}${chipCadastro(a,p)}${btnChegou(a)}</div>
+ <div class="l1"><b class="${pode('prontuario')?'nomepac':''}">${esc(p?p.nome:'—')}</b><span class="chip ${st.c}">${a.status==='confirmado'?'✓ ':''}${st.n}</span>${chipChegada(a)}${chipsSaude(p)}${chipCadastro(a,p)}${agsNoSlot(a.data,a.hora,a.vaga||'normal').length>1?`<button class="btn sm choque" onclick="event.stopPropagation();verChoque('${a.data}','${a.hora}','${a.vaga||'normal'}')" title="Há mais de uma consulta nesta vaga">⚠ 2 consultas neste horário</button>`:''}${btnChegou(a)}</div>
  <div class="l2">${esc(tipoNome(a.tipoId))} · ${esc(cobNome(a.cob))} · ${brl(a.valor)}${a.pago?' · <span style="color:var(--ok);font-weight:700">pago</span>':''}</div></div>`}
 /* ---------- Chegada do paciente e tempo de espera (pedido do Estevão, 07/12/2026) ----------
    A secretária clica em "Chegou" no cartão da consulta de hoje. A agenda mostra "Chegou · aguardando N min" e o cronômetro corre
@@ -1442,8 +1458,8 @@ function agDia(c){
  const d=UI.dia,fer=feriado(d),ed=edita('agenda');
  const hs=HORAS.filter(h=>{const s=slot(d,h);return UI.f.bloq||s.aberto||agDe(d,h,'normal')||agDe(d,h,'encaixe')});
  const livresN=livres(d,'normal').length,livresE=livres(d,'encaixe').length;
- const doDia=S.ags.filter(a=>a.data===d&&ATIVOS.includes(a.status));
- c.innerHTML=`<div class="diabar"><div class="navd"><button onclick="moverDia(-1)" aria-label="Dia anterior">‹</button><button onclick="moverDia(1)" aria-label="Próximo dia">›</button></div>
+ const doDia=S.ags.filter(a=>a.data===d&&ATIVOS.includes(a.status));const CH=choques(hoje());
+ c.innerHTML=(CH.length?`<div class="card choque-box"><b>⚠ Atenção: ${CH.length} horário(s) com duas consultas na mesma vaga.</b> Resolva para que todos vejam a mesma agenda. ${CH.slice(0,6).map(x=>`<button class="btn sm" onclick="verChoque('${x.d}','${x.h}','${x.v}')">${fmtD(x.d).slice(0,5)} ${x.h}${x.v==='encaixe'?' enc.':''}</button>`).join(' ')}</div>`:'')+`<div class="diabar"><div class="navd"><button onclick="moverDia(-1)" aria-label="Dia anterior">‹</button><button onclick="moverDia(1)" aria-label="Próximo dia">›</button></div>
   <div class="dt">${fmtD(d)}<small>${DIAS[parse(d).getDay()]}${fer?' · feriado: '+esc(fer):''}${d===hoje()?' · hoje':''}</small></div>
   <button class="btn sm" onclick="moverDia(0)">Hoje</button>
   <div class="acoes" style="margin-left:auto">${edita('horarios')?`<button class="btn" onclick="ir('horarios')">Abrir ou fechar horários</button>`:''}${ed?`<button class="btn pri" onclick="abrirAgendamento({data:'${d}'})">+ Nova consulta</button>`:''}</div></div>
@@ -1518,7 +1534,7 @@ function abrirAgendamento(o={}){
  if(AGF.valor===''&&AGF.tipoId&&AGF.cob){const pr=precoDe(AGF.cob,AGF.tipoId);if(pr!=null)AGF.valor=pr}
  const l=livres(AGF.data,AGF.vaga);if(!l.includes(AGF.hora))AGF.hora=l[0]||'';
  fecharTodos();
- AGF.el=modal(rem?'Remarcar consulta':'Nova consulta','<div class="erros" id="ag-err"></div><div id="agf"></div>',[{txt:'Fechar'},{txt:rem?'Confirmar remarcação':'Agendar consulta',cls:'pri',fn:salvarAg}],{largo:true});
+ AGF.el=modal(rem?'Remarcar consulta':'Nova consulta','<div class="erros" id="ag-err"></div><div id="agf"></div>',[{txt:'Fechar'},{txt:rem?'Confirmar remarcação':'Agendar consulta',cls:'pri',fn:w=>{salvarAgConferindo(w);return false}}],{largo:true});
  drawAg();
 }
 /* busca do agendamento (corrigida em 09/12/2026): cada palavra pode estar em qualquer ordem; o resultado aparece logo abaixo da caixa */
@@ -1573,6 +1589,9 @@ function drawAg(){
  </div>
  ${S.whats.apps[6]&&!f.rem?'<p class="fraco">Ao agendar, o comprovante vai para o WhatsApp do responsável (aplicação 6).</p>':''}`;
 }
+async function salvarAgConferindo(w){const f=AGF;const bt=w&&w.querySelector('.mfoot .pri');if(bt){if(bt.disabled)return;bt.disabled=true}
+ try{if(f.data&&f.hora&&f.vaga&&!(await vagaLivreNaNuvem(f.data,f.hora,f.vaga,[f.rem].filter(Boolean)))){const box=$('#ag-err');if(box){box.innerHTML='<b>Este horário acabou de ser ocupado em outro computador.</b> Escolha outro horário.';box.style.display='block'}nuvemAgendar();return}
+  if(salvarAg(w)!==false)fechar(w)}finally{if(bt)bt.disabled=false}}
 function salvarAg(){
  const f=AGF,e=[];const p=pacDe(f.pacienteId);const tp=tipoDe(f.tipoId);
  if(!f.data)e.push('Informe a data.');
@@ -1626,7 +1645,8 @@ function mvOpc(id){const a=S.ags.find(x=>x.id===id);const d=($('#mv-d')||{}).val
  const sel=$('#mv-h');if(!sel)return;const atual=d===a.data&&v===a.vaga?a.hora:(L[0]||'');
  sel.innerHTML=L.length?L.map(h=>opt(h,h+(d===a.data&&v===a.vaga&&h===a.hora?' (atual)':''),atual)).join(''):'<option value="">Sem horário livre</option>';
  $('#mv-dica').textContent=d?DIAS[parse(d).getDay()]+' · '+livres(d,v).length+' livre(s)':''}
-function mvSalvar(id){const d=$('#mv-d').value,v=$('#mv-v').value,h=$('#mv-h').value;
+async function mvSalvar(id){const d=$('#mv-d').value,v=$('#mv-v').value,h=$('#mv-h').value;
+ if(d&&h&&!(await vagaLivreNaNuvem(d,h,v,[id]))){nuvemAgendar();return toast('Este horário acabou de ser ocupado em outro computador. Escolha outro.','warn')}
  const e=moverAg(id,d,h,v);if(e)return toast(e,'warn');
  UI.dia=d;fecharTodos();render();toast('Consulta mudada para '+fmtD(d)+' às '+h+'.','ok')}
 let ARR=null;
@@ -1636,7 +1656,8 @@ function sairSobre(ev){ev.currentTarget.classList.remove('alvo')}
 function soltarAg(ev,d,h,v){ev.preventDefault();ev.currentTarget.classList.remove('alvo');document.body.classList.remove('arrastando');const id=ARR;ARR=null;
  const a=S.ags.find(x=>x.id===id);if(!a)return;
  if(a.data!==d)return toast('Para mudar o dia, clique na consulta e use "Mudar data ou horário".','warn');
- confirmar('Mudar horário','Mudar a consulta de <b>'+esc((pacDe(a.pacienteId)||{}).nome||'')+'</b> de '+a.hora+(a.vaga==='encaixe'?' (encaixe)':'')+' para <b>'+h+'</b>'+(v==='encaixe'?' (encaixe)':'')+'?','Mudar horário',()=>{
+ confirmar('Mudar horário','Mudar a consulta de <b>'+esc((pacDe(a.pacienteId)||{}).nome||'')+'</b> de '+a.hora+(a.vaga==='encaixe'?' (encaixe)':'')+' para <b>'+h+'</b>'+(v==='encaixe'?' (encaixe)':'')+'?','Mudar horário',async()=>{
+  if(!(await vagaLivreNaNuvem(d,h,v,[id]))){nuvemAgendar();return toast('Este horário acabou de ser ocupado em outro computador. Escolha outro.','warn')}
   const e=moverAg(id,d,h,v);if(e)return toast(e,'warn');render();toast('Consulta mudada para '+h+'.','ok')})}
 document.addEventListener('dragend',()=>{ARR=null;document.body.classList.remove('arrastando');document.querySelectorAll('.s-livre.alvo').forEach(x=>x.classList.remove('alvo'))});
 
@@ -2257,7 +2278,7 @@ function confirmarImportacao(){
   d.ags.forEach(x=>{
    let tid=TMAP[norm(x.tipo)];if(!tid){let t=S.tipos.find(t=>norm(t.nome)===norm(x.tipo));if(!t&&x.tipo){t={id:'t'+uid(),nome:titulo(x.tipo),ativo:true};S.tipos.push(t)}tid=t?t.id:'rot'}
    let cob='part';if(x.conv&&!/^particular$/i.test(x.conv)){let c=S.convenios.find(c=>norm(c.nome)===norm(x.conv));if(!c){c={id:'c'+uid(),nome:x.conv,ativo:true};S.convenios.push(c)}cob=c.id}
-   let vaga='normal';if(x.sit!=='cancelado'&&agDe(x.data,x.hora,'normal')){vaga='encaixe';if(agDe(x.data,x.hora,'encaixe'))conflitos++}
+   let vaga='normal';if(x.sit!=='cancelado'&&agDe(x.data,x.hora,'normal')){vaga='encaixe';if(agDe(x.data,x.hora,'encaixe')){conflitos++;x.sit='resolver'}}
    const a={id:uid(),data:x.data,hora:x.hora,vaga,pacienteId:x.p.id,tipoId:tid,cob,forma:cob==='part'?'':'conv',valor:x.valor==null||x.valor===''?0:x.valor,status:x.sit,pago:false,
     obs:[x.acomp&&('Acompanhante: '+x.acomp),'Agendada no AIO'+(x.aio?' (atendimento '+x.aio+')':'')].filter(Boolean).join(' · '),hist:[],criadoEm:new Date().toISOString(),aioId:x.aio};
    if(x.sit==='confirmado')a.confResposta='Confirmar (AIO)';

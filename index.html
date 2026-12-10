@@ -294,6 +294,8 @@ textarea{min-height:80px;resize:vertical}
 .reg .rt{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:13px;color:var(--muted);margin-bottom:6px}
 .reg .rt b{color:var(--ink)}
 .reg p{margin:4px 0;font-size:14px;white-space:pre-wrap}
+.ex-lin{display:grid;grid-template-columns:minmax(160px,1fr) 2fr auto;gap:8px;margin-bottom:8px;align-items:start}.ex-lin textarea{min-height:44px}@media(max-width:700px){.ex-lin{grid-template-columns:1fr auto}.ex-lin textarea{grid-column:1/-1;grid-row:2}}.reg .exs{margin-top:6px;padding:6px 10px;border-left:3px solid var(--accent);background:var(--accent-soft);border-radius:6px}
+.visao-sel{width:auto;font-size:12.5px;padding:5px 8px;border-color:var(--accent);font-weight:700}.visao-aviso{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;background:var(--warn-soft,#fff4e0);border:1px solid var(--warn);border-radius:10px;padding:8px 12px;margin-bottom:12px;font-size:13.5px}
 .btn.choque{padding:2px 8px;font-size:12px;border-color:var(--bad);color:var(--bad);font-weight:700;background:var(--bad-soft)}.choque-box{border-color:var(--bad);background:var(--bad-soft);padding:10px 14px;margin-bottom:10px}
 .cx-sec{font-weight:800;font-size:11.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--accent);padding-top:10px!important}tr.cx-alerta td{color:var(--warn);font-weight:700}tr.cx-desm td{background:var(--bad-soft)}tr.cx-atual td{background:var(--accent-soft)}
 .ag-res{max-height:260px;overflow:auto;margin-top:4px}.ag-res:empty{display:none}.ag-it{display:block;width:100%;text-align:left;border:1px solid var(--line);background:#fff;border-radius:8px;padding:7px 10px;margin-top:4px;cursor:pointer;font:inherit}.ag-it:hover,.ag-it.on{border-color:var(--accent);background:var(--accent-soft)}
@@ -667,10 +669,13 @@ function identificar(){
  UI.usuarioId=u.id;
 }
 const usuario=()=>S.usuarios.find(u=>u.id===UI.usuarioId)||S.usuarios[0];
-const nivel=m=>(S.perfis[usuario().perfil]||{})[m]||'nao';
+/* visão (pedido do Estevão, 10/12/2026): o Acesso Total escolhe ver o sistema exatamente como a médica ou a secretária. Só muda a tela; o que for feito vale de verdade e fica com o nome dele. */
+const perfilVisao=()=>{const u=usuario();return u.perfil==='admin'&&UI.verComo?UI.verComo:u.perfil};
+function mudarVisao(v){if(usuario().perfil!=='admin')return;UI.verComo=v||null;fecharTodos();if(!pode(UI.view))UI.view='painel';render();window.scrollTo(0,0);toast(v?'Você está vendo o sistema como '+PERFIS_NOME[v]+'.':'De volta ao Acesso Total.','ok')}
+const nivel=m=>(S.perfis[perfilVisao()]||{})[m]||'nao';
 const pode=m=>nivel(m)!=='nao';
 const edita=m=>nivel(m)==='editar';
-const ehAdmin=()=>usuario().perfil==='admin';
+const ehAdmin=()=>perfilVisao()==='admin';
 
 /* ---------- Calendário, feriados e horários ---------- */
 function pascoa(y){const a=y%19,b=Math.floor(y/100),c=y%100,d=Math.floor(b/4),e=b%4,f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3),h=(19*a+b-d-g+15)%30,i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h+22*l)/451),mes=Math.floor((h+l-7*m+114)/31),dia=((h+l-7*m+114)%31)+1;return new Date(y,mes-1,dia)}
@@ -734,7 +739,7 @@ function mudarSlot(d,h,mud){
 let ULT_ALERTA='';
 function marcarResolver(a,motivo){
  a.status='resolver';
- if(usuario().perfil==='secretaria'){ULT_ALERTA='Fechado pela própria secretária: sem alerta.'}
+ if(perfilVisao()==='secretaria'){ULT_ALERTA='Fechado pela própria secretária: sem alerta.'}
  else if(assistido()){ULT_ALERTA='A pendência aparece no Painel da secretária (no envio assistido não há alerta pelo WhatsApp).'}
  else{const m=whats(2,{ag:a,paraSecretaria:true});
   ULT_ALERTA=!m?'Alerta pelo WhatsApp não enviado: aplicação 2 desligada.':m.status.startsWith('Na fila')?'Alerta à secretária na fila do WhatsApp (não conectado).':'Secretária alertada pelo WhatsApp (simulação).'}
@@ -755,9 +760,15 @@ const permiteZero=tipoId=>tipoId==='ret'||tipoId==='rpeso';
 function hist(a,texto){(a.hist=a.hist||[]).push({quando:new Date().toISOString(),texto,por:S&&S.usuarios&&UI.usuarioId?usuario().nome:'Sistema'});
  const p=S&&S.pacientes&&pacDe(a.pacienteId);logar('Consulta',(p?p.nome+' · ':'')+fmtD(a.data)+' '+a.hora+' · '+texto)}
 /* o que a secretária não pode: editar preços, metas e indicadores, e trocar a forma de pagamento de consulta finalizada */
-const ehSecretaria=()=>usuario().perfil==='secretaria';
+const ehSecretaria=()=>perfilVisao()==='secretaria';
 const editaMetas=()=>!ehSecretaria()&&edita('painel');
-function idade(n,ate){if(!n)return'';const a=parse(n),b=ate?parse(ate):new Date();let m=(b.getFullYear()-a.getFullYear())*12+(b.getMonth()-a.getMonth());if(b.getDate()<a.getDate())m--;if(m<0)return'';if(m<1){const d=Math.floor((b-a)/864e5);return d+(d===1?' dia':' dias')}if(m<12)return m+(m===1?' mês':' meses');const y=Math.floor(m/12),r=m%12;return y+(y===1?' ano':' anos')+(r?' e '+r+(r===1?' mês':' meses'):'')}
+/* idade em anos, meses e dias (pedido do Estevão, 10/12/2026): ex. "1 ano, 3 meses e 17 dias", "7 meses e 12 dias" */
+function idade(n,ate){if(!n)return'';const a=parse(n),b0=ate?parse(ate):new Date(),b=new Date(b0.getFullYear(),b0.getMonth(),b0.getDate());
+ let m=(b.getFullYear()-a.getFullYear())*12+(b.getMonth()-a.getMonth());if(b.getDate()<a.getDate())m--;if(m<0||b<a)return'';
+ const mesAlvo=new Date(a.getFullYear(),a.getMonth()+m,1),ult=new Date(mesAlvo.getFullYear(),mesAlvo.getMonth()+1,0).getDate();
+ const ref=new Date(mesAlvo.getFullYear(),mesAlvo.getMonth(),Math.min(a.getDate(),ult));const d=Math.round((b-ref)/864e5);
+ const y=Math.floor(m/12),r=m%12;const P=[];if(y)P.push(y+(y===1?' ano':' anos'));if(r)P.push(r+(r===1?' mês':' meses'));if(d||!P.length)P.push(d+(d===1?' dia':' dias'));
+ return P.length===1?P[0]:P.slice(0,-1).join(', ')+' e '+P[P.length-1]}
 const anos=n=>{const a=parse(n),b=new Date();let y=b.getFullYear()-a.getFullYear();if(b.getMonth()<a.getMonth()||(b.getMonth()===a.getMonth()&&b.getDate()<a.getDate()))y--;return y};
 const chipsSaude=p=>!p?'':(p.alergias?' <span class="chip bad" title="Alergias: '+esc(p.alergias)+'">alergia</span>':'')+(p.tea==='sim'?' <span class="chip tea" title="'+esc(p.teaObs||'TEA')+'">TEA</span>':p.tea==='investigacao'?' <span class="chip tea" title="'+esc(p.teaObs||'TEA em investigação')+'">TEA em investigação</span>':'');
 
@@ -999,7 +1010,7 @@ function render(){
  verificar();
  $('#app').classList.toggle('recolhido',UI.recolhido);
  const m=MODULOS.find(x=>x.id===UI.view);$('#titulo').textContent=m.nome;$('#subtitulo').textContent=m.sub;
- const u=usuario();$('#quem').innerHTML=`<button class="btn tut-btn${typeof TUT!=='undefined'&&TUT.on?' on':''}" onclick="tutAlternar()" title="Liga o guia: passe o mouse em qualquer item para aprender. Nada é alterado.">Modo tutorial</button><div><b>${esc(u.nome)}</b><span>${PERFIS_NOME[u.perfil]}</span></div><span class="avatar" title="${esc(u.nome)} · ${PERFIS_NOME[u.perfil]}">${esc(u.nome.replace(/^Dra?\.\s*/,'').replace(/[^\p{L} ]/gu,'').split(' ').filter(Boolean).map(x=>x[0]).slice(0,2).join('').toUpperCase())}</span>${typeof ONLINE!=='undefined'&&ONLINE&&SESSAO?'<button class="btn" style="padding:5px 10px;font-size:12px" onclick="sair()">Sair</button>':''}`;
+ const u=usuario();$('#quem').innerHTML=`<button class="btn tut-btn${typeof TUT!=='undefined'&&TUT.on?' on':''}" onclick="tutAlternar()" title="Liga o guia: passe o mouse em qualquer item para aprender. Nada é alterado.">Modo tutorial</button>${u.perfil==='admin'?`<select class="visao-sel" onchange="mudarVisao(this.value)" title="Escolha a visão: veja exatamente a tela da médica ou da secretária">${opt('','Visão: Acesso Total',UI.verComo||'')}${opt('medica','Visão: Médica',UI.verComo||'')}${opt('secretaria','Visão: Secretária',UI.verComo||'')}</select>`:''}<div><b>${esc(u.nome)}</b><span>${PERFIS_NOME[perfilVisao()]}${UI.verComo?' (visão)':''}</span></div><span class="avatar" title="${esc(u.nome)} · ${PERFIS_NOME[u.perfil]}">${esc(u.nome.replace(/^Dra?\.\s*/,'').replace(/[^\p{L} ]/gu,'').split(' ').filter(Boolean).map(x=>x[0]).slice(0,2).join('').toUpperCase())}</span>${typeof ONLINE!=='undefined'&&ONLINE&&SESSAO?'<button class="btn" style="padding:5px 10px;font-size:12px" onclick="sair()">Sair</button>':''}`;
  $('#banner').innerHTML=(typeof ONLINE!=='undefined'&&ONLINE&&NV.vazia)?(MEMBRO&&MEMBRO.perfil==='admin'?'<b>A base online ainda está vazia.</b> '+(S.exemplo?'Este navegador está com a base de exemplo: carregue a base real (Usuários e acessos › Restaurar de um arquivo, ou a carga do AIO) e depois clique em <b>Enviar base para a nuvem</b>.':'<button class="btn pri" onclick="enviarBaseNuvem()">Enviar base deste navegador para a nuvem</button>'):'<b>A base online ainda está vazia.</b> O Estevão vai carregar os dados em breve. Por enquanto você vê a base de exemplo.'):S.exemplo?'<b>Protótipo v4 com dados fictícios.</b> Nenhuma mensagem é enviada a números reais. Os dados ficam só neste navegador até a ligação com o portal. <b>Não cadastre pacientes reais nesta versão.</b>':(typeof ONLINE!=='undefined'&&ONLINE)?'':'<b>Base carregada.</b> Arquivo aberto direto do computador: os dados ficam só neste navegador.';
  $('#banner').style.display=$('#banner').innerHTML?'':'none';
  $('#ptexto').innerHTML=(S.exemplo?'Protótipo v4 · <b>dados fictícios de exemplo</b> · ':'')+'Desenvolvido por AAX Consultores · Direitos reservados';
@@ -1077,6 +1088,7 @@ function renderView(){
  const v=$('#view');
  try{({painel:vPainel,financeiro:vFinanceiro,caixa:vCaixa,agenda:vAgenda,prontuario:vProntuario,pacientes:vPacientes,horarios:vHorarios,whats:vWhats,cadastros:vCadastros,usuarios:vUsuarios})[UI.view](v)}
  catch(e){console.error('Falha ao montar a tela',UI.view,e);v.innerHTML='<div class="card"><h3>Esta tela encontrou um registro com problema</h3><p>Nenhum dado foi alterado. Recarregue a página. Se continuar, use outra aba (por exemplo, Semana) e avise o Estevão.</p><p class="fraco">Detalhe técnico: '+esc(e&&e.message||String(e))+'</p></div>'}
+ if(UI.verComo&&usuario().perfil==='admin')v.insertAdjacentHTML('afterbegin','<div class="visao-aviso"><span>Você está vendo o sistema como <b>'+PERFIS_NOME[UI.verComo]+'</b>. O que fizer aqui vale de verdade e fica registrado com o seu nome.</span><button class="btn sm" onclick="mudarVisao(`)">Voltar ao Acesso Total</button></div>');
  renderNav();
 }
 function agsFiltradas(){const[ini,fim]=faixaAtual();const f=UI.f;
@@ -1452,7 +1464,7 @@ setInterval(()=>document.querySelectorAll('[data-chegou]').forEach(el=>{const m=
 let CHEG_VISTOS=null;
 function avisarChegadas(){if(!S||!UI.usuarioId)return;const L=S.ags.filter(a=>a.data===hoje()&&a.chegouEm&&!a.inicioEm&&['agendado','confirmado'].includes(a.status));
  if(CHEG_VISTOS===null){CHEG_VISTOS=new Set(L.map(a=>a.id));return}
- for(const a of L)if(!CHEG_VISTOS.has(a.id)){CHEG_VISTOS.add(a.id);if(usuario().perfil==='medica'&&a.chegouPor!==usuario().nome)toast((pacDe(a.pacienteId)||{}).nome+' chegou e está aguardando ('+a.hora+').','ok')}}
+ for(const a of L)if(!CHEG_VISTOS.has(a.id)){CHEG_VISTOS.add(a.id);if(perfilVisao()==='medica'&&a.chegouPor!==usuario().nome)toast((pacDe(a.pacienteId)||{}).nome+' chegou e está aguardando ('+a.hora+').','ok')}}
 function moverDia(n){UI.dia=n===0?hoje():addDays(UI.dia,n);renderFiltros();renderView()}
 function agDia(c){
  const d=UI.dia,fer=feriado(d),ed=edita('agenda');
@@ -1747,7 +1759,7 @@ function buscaPront(q,alvo){q=norm(q);const L=q.length<2?[]:S.pacientes.filter(p
   return `<button class="btn" style="width:100%;justify-content:space-between;margin-bottom:6px;white-space:normal;text-align:left" onclick="abrirProntuario('${p.id}')"><span><b>${esc(p.nome)}</b>${p.ativo?'':' <span class="chip off">inativo</span>'}<br><span class="fraco">${idade(p.nasc)} · resp. ${esc(respPrincipal(p).nome)}</span></span><span class="fraco">${pr?'próxima: '+fmtD(pr.data)+' '+pr.hora:''}</span></button>`}).join('')||(q.length>=2?'<div class="fraco">Nenhum paciente encontrado.</div>':'')}
 let PRF=null;
 /* Proteção das anotações: antes de trocar de paciente ou fechar a janela, avisa se há texto não salvo. */
-const camposReg=()=>['#r-tipo','#r-mot','#r-evo','#r-peso','#r-alt','#r-pc','#r-cond','#r-ret'].map(id=>{const e=document.querySelector('#prf '+id);return e?e.value:''}).join('');
+const camposReg=()=>['#r-tipo','#r-mot','#r-evo','#r-peso','#r-alt','#r-pc','#r-cond','#r-ret'].map(id=>{const e=document.querySelector('#prf '+id);return e?e.value:''}).join('')+[...document.querySelectorAll('#prf .ex-t,#prf .ex-r')].map(e=>e.value).join('|');
 function anotacoesSujas(){return !!(PRF&&PRF.el&&PRF.el.parentNode&&document.querySelector('#prf #r-evo')&&camposReg()!==PRF.snap)}
 function guardarAnotacoes(seguir){
  if(!anotacoesSujas())return seguir();
@@ -1773,11 +1785,18 @@ const regAvulsoHoje=p=>p.registros.find(r=>!r.agId&&r.origem==='sistema'&&r.data
 /* Prontuário: à esquerda, as anotações da consulta atual, as últimas consultas e o histórico médico completo;
    no canto, a leitura executiva e a linha do tempo com os marcos. Só fatos registrados; nenhuma interpretação clínica automática. */
 function regsOrdenados(p){return p.registros.slice().sort((x,y)=>(y.data+(y.hora||'')).localeCompare(x.data+(x.hora||'')))}
+/* resultados de exames (pedido do Estevão, 10/12/2026): tipo + resultado; a lista de tipos aprende com o que já foi registrado */
+function tiposExame(){const c={},nome={};(S.pacientes||[]).forEach(p=>(p.registros||[]).forEach(r=>(r.exames||[]).forEach(x=>{const t=String(x.tipo||'').trim();if(!t)return;const k=norm(t);c[k]=(c[k]||0)+1;if(!nome[k])nome[k]=t})));
+ return Object.keys(c).sort((a,b)=>c[b]-c[a]||nome[a].localeCompare(nome[b])).map(k=>nome[k])}
+const exLinha=x=>`<div class="ex-lin"><input class="ex-t" list="dl-exames" autocomplete="off" placeholder="Tipo de exame (ex.: Hemograma)" value="${esc(x.tipo||'')}"><textarea class="ex-r" placeholder="Resultado do exame">${esc(x.resultado||'')}</textarea><button type="button" class="btn sm" title="Tirar esta linha" onclick="this.parentNode.remove()">×</button></div>`;
+function exAdd(){const c=$('#r-exs');if(!c)return;c.insertAdjacentHTML('beforeend',exLinha({}));const i=c.querySelectorAll('.ex-t');i[i.length-1].focus()}
+const exLidos=()=>[...document.querySelectorAll('#prf .ex-lin')].map(l=>({tipo:l.querySelector('.ex-t').value.trim(),resultado:l.querySelector('.ex-r').value.trim()})).filter(x=>x.tipo||x.resultado);
 function formReg(reg,a,avulso){
  return `<div class="fg">
   ${avulso?`<div class="campo"><label>Tipo de atendimento</label><select id="r-tipo">${S.tipos.filter(t=>t.ativo).map(t=>opt(t.id,t.nome,reg?reg.tipoId:'rot')).join('')}</select></div><div></div>`:''}
   <div class="campo full"><label>Motivo / queixa</label><input id="r-mot" value="${esc(reg?reg.motivo:'')}"></div>
   <div class="campo full"><label>Anotações da consulta (evolução e exame)</label><textarea id="r-evo" style="min-height:160px">${esc(reg?reg.evolucao:'')}</textarea></div>
+  <div class="campo full"><label>Resultados de exames</label><div id="r-exs">${((reg&&reg.exames&&reg.exames.length)?reg.exames:[{}]).map(exLinha).join('')}</div><button type="button" class="btn sm" onclick="exAdd()">+ Adicionar exame</button><datalist id="dl-exames">${tiposExame().map(t=>'<option value="'+esc(t)+'">').join('')}</datalist></div>
  </div><div class="fg3 mt">
   <div class="campo"><label>Peso (kg)</label><input id="r-peso" type="number" step="0.01" min="0" inputmode="decimal" value="${reg&&reg.peso!==''&&reg.peso!=null?reg.peso:''}" oninput="calcGanho()"><div class="dica" id="r-peso-g"></div></div>
   <div class="campo"><label>Altura (cm)</label><input id="r-alt" type="number" step="0.1" min="0" inputmode="decimal" value="${reg&&reg.altura!==''&&reg.altura!=null?reg.altura:''}" oninput="calcGanho()"><div class="dica" id="r-alt-g"></div></div>
@@ -1844,10 +1863,10 @@ function calcGanho(){
  atualizarGraficos();
 }
 function cardReg(x){return `<div class="reg"><div class="rt"><span><b>${fmtD(x.data)}${x.hora?' '+x.hora:''}</b> · ${esc(x.tipoId?tipoNome(x.tipoId):x.motivo||'Registro')}</span><span>${x.origem==='importacao'?'<span class="chip off">carga inicial</span> ':''}${x.origem==='sistema'&&x.criadoEm&&diaLocal(x.criadoEm)!==x.data?'<span class="chip warn">registrado em '+fmtD(diaLocal(x.criadoEm))+'</span> ':''}${x.versoes&&x.versoes.length?'<span class="chip off" title="'+esc(x.versoes.map(v=>'Até '+fmtDH(v.ate)+' ('+v.por+'): '+[v.motivo,v.evolucao,v.conduta].filter(Boolean).join(' · ')).join('\n'))+'">ajustado '+x.versoes.length+'x</span> ':''}${esc(x.autor||'')}</span></div>
-  ${x.motivo?`<p><b>Motivo:</b> ${esc(x.motivo)}</p>`:''}${x.evolucao?`<p>${esc(x.evolucao)}</p>`:''}${x.conduta?`<p><b>Conduta:</b> ${esc(x.conduta)}</p>`:''}
+  ${x.motivo?`<p><b>Motivo:</b> ${esc(x.motivo)}</p>`:''}${x.evolucao?`<p>${esc(x.evolucao)}</p>`:''}${x.conduta?`<p><b>Conduta:</b> ${esc(x.conduta)}</p>`:''}${x.exames&&x.exames.length?`<div class="exs"><b>Resultados de exames</b>${x.exames.map(e=>`<p><b>${esc(e.tipo)}:</b> ${esc(e.resultado||'—')}</p>`).join('')}</div>`:''}
   ${x.peso||x.altura||x.pc?`<div class="med">${x.peso?`<span>Peso <b>${num(x.peso,2)} kg</b></span>`:''}${x.altura?`<span>Altura <b>${num(x.altura)} cm</b></span>`:''}${x.pc?`<span>PC <b>${num(x.pc)} cm</b></span>`:''}</div>`:''}</div>`}
 function listaRegs(){const p=pacDe(PRF.pacId),q=norm(PRF.busca);
- const regs=regsOrdenados(p).filter(x=>!q||norm([x.motivo,x.evolucao,x.conduta].join(' ')).includes(q));
+ const regs=regsOrdenados(p).filter(x=>!q||norm([x.motivo,x.evolucao,x.conduta,...(x.exames||[]).map(e=>e.tipo+' '+e.resultado)].join(' ')).includes(q));
  return regs.length?regs.map(cardReg).join(''):'<div class="vazio">Sem registros.</div>'}
 function leituraExecutiva(p){
  const t=hoje();const ags=S.ags.filter(a=>a.pacienteId===p.id);
@@ -1979,14 +1998,15 @@ function salvarReg(finalizar){
  const p=pacDe(PRF.pacId),aAg=PRF.agId?S.ags.find(x=>x.id===PRF.agId):null;
  const a=aAg&&aAg.data<=hoje()&&['agendado','confirmado','atendido'].includes(aAg.status)?aAg:null;
  const val=id=>{const e=$(id);return e?e.value.trim():''};
- const dados={motivo:val('#r-mot'),evolucao:val('#r-evo'),conduta:val('#r-cond'),peso:val('#r-peso')===''?'':Number(val('#r-peso')),altura:val('#r-alt')===''?'':Number(val('#r-alt')),pc:val('#r-pc')===''?'':Number(val('#r-pc'))};
- if(!dados.motivo&&!dados.evolucao&&!dados.conduta){toast('Escreva ao menos o motivo, as anotações ou a conduta.','warn');return false}
+ const dados={motivo:val('#r-mot'),evolucao:val('#r-evo'),conduta:val('#r-cond'),peso:val('#r-peso')===''?'':Number(val('#r-peso')),altura:val('#r-alt')===''?'':Number(val('#r-alt')),pc:val('#r-pc')===''?'':Number(val('#r-pc')),exames:exLidos()};
+ if(dados.exames.some(x=>!x.tipo)){toast('Informe o tipo de cada exame.','warn');return false}
+ if(!dados.motivo&&!dados.evolucao&&!dados.conduta&&!dados.exames.length){toast('Escreva ao menos o motivo, as anotações, a conduta ou um resultado de exame.','warn');return false}
  if([dados.peso,dados.altura,dados.pc].some(x=>x!==''&&(isNaN(x)||x<0))){toast('Confira peso, altura e perímetro cefálico.','warn');return false}
  if(!a&&$('#r-tipo'))dados.tipoId=$('#r-tipo').value;
  let reg=a?regDaConsulta(p,a):regAvulsoHoje(p);
  logar('Prontuário',(reg?'Anotações alteradas: ':'Anotações registradas: ')+p.nome+(finalizar?' (consulta finalizada)':''));
  if(reg){if(!podeEditarReg(reg)){toast('Estas anotações já estão fechadas.','warn');return false}
-  const ant={motivo:reg.motivo,evolucao:reg.evolucao,conduta:reg.conduta,peso:reg.peso,altura:reg.altura,pc:reg.pc,...(a?{}:{tipoId:reg.tipoId})};
+  const ant={motivo:reg.motivo,evolucao:reg.evolucao,conduta:reg.conduta,peso:reg.peso,altura:reg.altura,pc:reg.pc,exames:reg.exames||[],...(a?{}:{tipoId:reg.tipoId})};
   if(JSON.stringify(ant)!==JSON.stringify(dados)){(reg.versoes=reg.versoes||[]).push({...ant,ate:new Date().toISOString(),por:usuario().nome});Object.assign(reg,dados,{alteradoEm:new Date().toISOString()})}}
  else{const agora=new Date();reg=a?{id:uid(),data:a.data,hora:a.hora,agId:a.id,tipoId:a.tipoId,origem:'sistema',...dados,autor:usuario().nome,criadoEm:agora.toISOString()}
   :{id:uid(),data:hoje(),hora:pad(agora.getHours())+':'+pad(agora.getMinutes()),agId:null,tipoId:dados.tipoId||'',origem:'sistema',...dados,autor:usuario().nome,criadoEm:agora.toISOString()};p.registros.push(reg)}

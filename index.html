@@ -300,6 +300,7 @@ textarea{min-height:80px;resize:vertical}
 .cx-sec{font-weight:800;font-size:11.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--accent);padding-top:10px!important}tr.cx-alerta td{color:var(--warn);font-weight:700}tr.cx-desm td{background:var(--bad-soft)}tr.cx-atual td{background:var(--accent-soft)}
 .ag-res{max-height:260px;overflow:auto;margin-top:4px}.ag-res:empty{display:none}.ag-it{display:block;width:100%;text-align:left;border:1px solid var(--line);background:#fff;border-radius:8px;padding:7px 10px;margin-top:4px;cursor:pointer;font:inherit}.ag-it:hover,.ag-it.on{border-color:var(--accent);background:var(--accent-soft)}
 .btn.ok-btn{border-color:var(--ok);color:var(--ok);font-weight:700}
+#nv-aviso{position:fixed;left:0;right:0;bottom:0;z-index:9999;background:#8a1c1c;color:#fff;padding:10px 16px;text-align:center;font-weight:700;font-size:14px}
 .s-ag[draggable=true]{cursor:grab}body.arrastando .s-livre:not([disabled]){outline:2px dashed var(--accent);outline-offset:-2px}.s-livre.alvo{background:var(--accent-soft)!important}
 .reg .med{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;margin-top:6px}
 .graf-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
@@ -558,8 +559,9 @@ const IDB_NOME='dj-consultorio';
 function idbAbrir(){return new Promise((ok,er)=>{const r=indexedDB.open(IDB_NOME,1);r.onupgradeneeded=()=>r.result.createObjectStore('estado');r.onsuccess=()=>ok(r.result);r.onerror=()=>er(r.error)})}
 async function idbLer(){try{const db=await idbAbrir();const v=await new Promise(ok=>{const q=db.transaction('estado').objectStore('estado').get('S');q.onsuccess=()=>ok(q.result);q.onerror=()=>ok(null)});db.close();return v}catch(e){return null}}
 async function idbGravar(o){const db=await idbAbrir();await new Promise((ok,er)=>{const t=db.transaction('estado','readwrite');t.objectStore('estado').put(o,'S');t.oncomplete=ok;t.onerror=()=>er(t.error)});db.close()}
+async function idbGravarTudo(){const db=await idbAbrir();await new Promise((ok,er)=>{const t=db.transaction("estado","readwrite"),st=t.objectStore("estado");st.put(S,"S");st.put(nvInfo(),"nuvem");t.oncomplete=ok;t.onerror=()=>er(t.error)});db.close()}
 let _tSalvar=null;
-function gravarAgora(){clearTimeout(_tSalvar);_tSalvar=null;return idbGravar(S).catch(e=>toast('Não foi possível salvar neste navegador: '+e,'bad'))}
+function gravarAgora(){clearTimeout(_tSalvar);_tSalvar=null;return(typeof NV!=='undefined'&&NV.snapOk?idbGravarTudo():idbGravar(S)).catch(e=>toast('Não foi possível salvar neste navegador: '+e,'bad'))}
 function salvar(){S.salvoEm=new Date().toISOString();try{localStorage.setItem(LS_KEY+'-ui',JSON.stringify({recolhido:UI.recolhido}))}catch(e){}
  clearTimeout(_tSalvar);_tSalvar=setTimeout(gravarAgora,300);if(typeof nuvemAgendar==='function')nuvemAgendar()}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'&&_tSalvar)gravarAgora()});
@@ -617,7 +619,7 @@ async function carregar(){
  identificar();
  await bkpCarregar();
  /* envio assistido: prepara as mensagens do dia uma vez por dia, ao abrir o sistema */
- if(assistido()&&S.ultRotina!==hoje()){rodarRotina();S.ultRotina=hoje()}
+ if(!ONLINE)rotinaDoDia();
 }
 
 /* Atualiza a base gravada sem apagar nada (a base real de pacientes pode já estar carregada neste navegador). */
@@ -2716,51 +2718,112 @@ function linhasLocais(){const m=new Map();
   if(Array.isArray(v))for(const x of v){const id=itemId(x);m.set(k+'|'+id,{col:k,id,obj:x})}
   else m.set('_obj|'+k,{col:'_obj',id:k,obj:v===undefined?null:v})}
  return m}
-async function nvGuardar(){await idbPut('nuvem',{email:NV.email,ultUpd:NV.ultUpd,snap:Object.fromEntries(SNAP)}).catch(()=>{})}
-/* marca d'água da leitura: hora do servidor menos 10 s. Linhas gravadas antes disso já chegaram; as dos últimos 10 s vêm de novo na próxima leitura (no máximo uma vez). */
-async function horaServidor(){const{data,error}=await SB.rpc('agora');if(error)throw error;return new Date(new Date(data).getTime()-10e3).toISOString()}
+/* ===== SINCRONIZAÇÃO (refeita em 11/12/2026) =====
+   Antes, ao abrir, o navegador rodava a rotina do dia sobre a cópia antiga e enviava a consulta inteira por cima da base,
+   desfazendo o que os outros tinham feito. Regras agora:
+   1) baixa SEMPRE antes de enviar; a rotina do dia só roda depois disso;
+   2) antes de enviar uma linha, confere se alguém a mudou desde a última leitura; se mudou, junta campo a campo
+      (o que só um lado mudou vale; o histórico soma; nada é sobrescrito por cópia antiga);
+   3) a base local e as marcas da sincronização são gravadas juntas;
+   4) consulta, paciente e mensagem nunca são apagados por estarem faltando num navegador. */
+const NUNCA_APAGA=new Set(['ags','pacientes','mensagens','_obj']),SEM_BASE=new Set(['log','mensagens']);
+let BASEJ=new Map(),UPDS=new Map();
+function marcar(k,obj,upd,json){const col=k.slice(0,k.indexOf('|')),j=json||JSON.stringify(obj);SNAP.set(k,hashTxt(j));
+ if(!SEM_BASE.has(col))BASEJ.set(k,col==='pacientes'?JSON.stringify({...JSON.parse(j),registros:undefined}):j);
+ if(upd)UPDS.set(k,upd)}
+function desmarcar(k){SNAP.delete(k);BASEJ.delete(k);UPDS.delete(k)}
+const nvInfo=()=>({v:2,email:NV.email,ultUpd:NV.ultUpd,snap:Object.fromEntries(SNAP),base:Object.fromEntries(BASEJ),upds:Object.fromEntries(UPDS)});
+async function nvGuardar(){if(NV.snapOk)await gravarAgora()}
+/* marca d'água da leitura: hora do servidor menos 60 s (linhas já lidas são reconhecidas pela data de gravação e puladas) */
+async function horaServidor(){const{data,error}=await SB.rpc('agora');if(error)throw error;return new Date(new Date(data).getTime()-60e3).toISOString()}
 const marcaMax=(a,b)=>!a?b:!b?a:(a>b?a:b);
+/* ---- junção de duas versões da mesma linha (b = como era, l = deste navegador, c = da base online) ---- */
+const canon=x=>Array.isArray(x)?'['+x.map(canon).join(',')+']':x&&typeof x==='object'?'{'+Object.keys(x).filter(k=>x[k]!==undefined).sort().map(k=>JSON.stringify(k)+':'+canon(x[k])).join(',')+'}':x===undefined?'null':JSON.stringify(x);
+const ehObj=x=>!!x&&typeof x==='object'&&!Array.isArray(x);
+function juntarListas(b,l,c){const ch=x=>ehObj(x)&&x.id!=null?'i'+x.id:'c'+canon(x),B=new Set((b||[]).map(ch)),Lm=new Map(l.map(x=>[ch(x),x])),Cm=new Map(c.map(x=>[ch(x),x])),out=[];
+ const qd=x=>x&&(x.alteradoEm||x.criadoEm||x.quando)||'';
+ for(const[k,x]of Cm){if(Lm.has(k)){const y=Lm.get(k);out.push(canon(x)===canon(y)?x:qd(y)>=qd(x)?y:x)}else if(!B.has(k))out.push(x)}
+ for(const[k,y]of Lm)if(!Cm.has(k)&&!B.has(k))out.push(y);
+ if(out.length&&out.every(x=>ehObj(x)&&x.quando))out.sort((x,y)=>x.quando.localeCompare(y.quando));
+ return out}
+function juntar(b,l,c,prefL){const out={};b=ehObj(b)?b:{};
+ for(const k of new Set([...Object.keys(c),...Object.keys(l)])){const lv=l[k],cv=c[k],bv=b[k],cl=canon(lv),cc=canon(cv),cb=canon(bv);let v;
+  if(cl===cc)v=cv;else if(Array.isArray(lv)&&Array.isArray(cv))v=juntarListas(Array.isArray(bv)?bv:null,lv,cv);
+  else if(cl===cb)v=cv;else if(cc===cb)v=lv;else if(ehObj(lv)&&ehObj(cv))v=juntar(bv,lv,cv,prefL);else v=prefL?lv:cv;
+  if(v!==undefined)out[k]=v}
+ return out}
+const ultHist=a=>((a.hist||[]).slice(-1)[0]||{}).quando||'';
+function juntarLinha(k,col,loc,dados,upd){const bj=BASEJ.get(k),b=bj?JSON.parse(bj):null;
+ if(ehObj(loc.obj)&&ehObj(dados)){const m=juntar(b,loc.obj,dados,col==='ags'?ultHist(loc.obj)>=ultHist(dados):true);
+  for(const x of Object.keys(loc.obj))delete loc.obj[x];Object.assign(loc.obj,m)}
+ marcar(k,dados,upd)}
 /* envia só o que mudou desde o último envio (comparação por assinatura de cada linha) */
 async function nuvemEnviar(rotulo){if(S.exemplo)throw new Error('a base de exemplo nunca é enviada para a nuvem');const L=linhasLocais();const up=[];
- for(const [k,r] of L){if(ehFantasma(r.col,r.obj)){fantK(k);continue}const h=hashTxt(JSON.stringify(r.obj));if(SNAP.get(k)!==h)up.push({col:r.col,id:r.id,dados:r.obj,apagado:false,_k:k,_h:h})}
- for(const k of [...SNAP.keys()])if(!L.has(k)){if(FANTK.has(k)){SNAP.delete(k);continue}const i=k.indexOf('|');up.push({col:k.slice(0,i),id:k.slice(i+1),dados:null,apagado:true,_k:k,_h:null})}
+ for(const [k,r] of L){if(ehFantasma(r.col,r.obj)){fantK(k);continue}const j=JSON.stringify(r.obj),h=hashTxt(j);if(SNAP.get(k)!==h)up.push({col:r.col,id:r.id,dados:r.obj,apagado:false,_k:k,_j:j})}
+ for(const k of [...SNAP.keys()])if(!L.has(k)){const i=k.indexOf('|'),col=k.slice(0,i);if(FANTK.has(k)||NUNCA_APAGA.has(col)){desmarcar(k);continue}up.push({col,id:k.slice(i+1),dados:null,apagado:true,_k:k,_j:null})}
+ if(!rotulo)await nuvemConferir(up,L);
  for(let i=0;i<up.length;i+=250){const lote=up.slice(i,i+250);
   if(rotulo){NV.prog=rotulo+' '+Math.min(i+250,up.length)+' de '+up.length;try{renderRodape()}catch(e){}}
-  const{error}=await SB.from('registros').upsert(lote.map(({_k,_h,...r})=>r),{onConflict:'col,id',returning:'minimal'});if(error)throw error;
-  lote.forEach(r=>r._h==null?SNAP.delete(r._k):SNAP.set(r._k,r._h))}
+  lote.forEach(r=>{if(r._j!=null)r._j=JSON.stringify(r.dados)});
+  const{data,error}=await SB.from('registros').upsert(lote.map(r=>({col:r.col,id:r.id,dados:r._j==null?null:JSON.parse(r._j),apagado:r.apagado})),{onConflict:'col,id'}).select('col,id,upd');if(error)throw error;
+  const U=new Map((data||[]).map(x=>[x.col+'|'+x.id,x.upd]));
+  lote.forEach(r=>r._j==null?desmarcar(r._k):marcar(r._k,null,U.get(r._k),r._j))}
  NV.prog='';return up.length}
-async function nuvemLer(desde,rotulo){const rows=[];let de=0;const P=500;
- for(;;){let q=SB.from('registros').select('col,id,dados,apagado,upd').order('upd',{ascending:true}).order('col').order('id').range(de,de+P-1);
-  if(desde)q=q.gt('upd',desde);const{data,error}=await q;if(error)throw error;rows.push(...data);
-  if(rotulo){NV.prog=rotulo+' '+rows.length;try{renderRodape()}catch(e){}}if(data.length<P)break;de+=P}
- NV.prog='';return rows}
-/* aplica linhas vindas da nuvem; o que foi alterado aqui e ainda não subiu é mantido (sobe no próximo envio) */
-function nuvemAplicar(rows){let n=0;const L=linhasLocais();
+/* alguém mudou estas linhas na base desde a última leitura? então junta antes de enviar */
+async function nuvemConferir(up,L){const porCol={};up.forEach(r=>{if(!r.apagado&&!SEM_BASE.has(r.col))(porCol[r.col]=porCol[r.col]||[]).push(r)});
+ for(const col in porCol)for(let i=0;i<porCol[col].length;i+=100){const lote=porCol[col].slice(i,i+100);
+  const{data,error}=await SB.from('registros').select('id,upd,apagado').eq('col',col).in('id',lote.map(r=>r.id));if(error)throw error;
+  const conf=(data||[]).filter(x=>!x.apagado&&UPDS.get(col+'|'+x.id)!==x.upd).map(x=>x.id);if(!conf.length)continue;
+  const q=await SB.from('registros').select('id,dados,upd').eq('col',col).in('id',conf);if(q.error)throw q.error;
+  for(const x of q.data||[]){const k=col+'|'+x.id,r=lote.find(y=>y.id===x.id),loc=L.get(k);if(!r||!loc||x.dados==null)continue;juntarLinha(k,col,loc,x.dados,x.upd);r.dados=loc.obj;NV.juntou=true}}}
+/* leitura em páginas pela data de gravação: linha alterada durante a leitura volta na página seguinte e nenhuma fica para trás */
+async function nuvemLer(desde,rotulo){const m=new Map(),P=500;let ult=desde||null;
+ for(;;){let q=SB.from('registros').select('col,id,dados,apagado,upd');if(ult)q=q.gte('upd',ult);
+  const{data,error}=await q.order('upd',{ascending:true}).limit(P);if(error)throw error;
+  data.forEach(r=>{const k=r.col+'|'+r.id;m.delete(k);m.set(k,r)});
+  if(rotulo){NV.prog=rotulo+' '+m.size;try{renderRodape()}catch(e){}}
+  if(data.length<P)break;const u=data[data.length-1].upd;if(u===ult)break;ult=u}
+ NV.prog='';return[...m.values()]}
+/* aplica linhas vindas da nuvem; o que foi alterado aqui e ainda não subiu é juntado com o que veio */
+function nuvemAplicar(rows){let n=0;rows=rows.filter(r=>UPDS.get(r.col+'|'+r.id)!==r.upd);if(!rows.length)return 0;const L=linhasLocais();
  rows.forEach(r=>{if(r.col==='ags'&&!r.apagado&&ehFantasma('ags',r.dados))FANT.add(String(r.id))});
  for(const r of rows){const k=r.col+'|'+r.id,loc=L.get(k);
-  if(!r.apagado&&r.col!=='_obj'&&ehFantasma(r.col,r.dados)){fantK(k);SNAP.delete(k);continue}
-  if(loc&&SNAP.get(k)!==hashTxt(JSON.stringify(loc.obj)))continue;
-  if(!r.apagado&&loc&&JSON.stringify(loc.obj)===JSON.stringify(r.dados))continue;
-  if(r.col==='_obj'){if(r.apagado){delete S[r.id];SNAP.delete(k)}else{const a=S[r.id],b=r.dados;
-    if(a&&b&&typeof a==='object'&&typeof b==='object'&&!Array.isArray(a)&&!Array.isArray(b)){for(const x of Object.keys(a))delete a[x];Object.assign(a,b)}else S[r.id]=b;
-    SNAP.set(k,hashTxt(JSON.stringify(S[r.id])))}n++;continue}
+  if(!r.apagado&&r.col!=='_obj'&&ehFantasma(r.col,r.dados)){fantK(k);desmarcar(k);continue}
+  if(loc&&SNAP.get(k)!==hashTxt(JSON.stringify(loc.obj))){if(r.apagado)UPDS.set(k,r.upd);else{juntarLinha(k,r.col,loc,r.dados,r.upd);NV.sujo=true;n++}continue}
+  if(!r.apagado&&loc&&canon(loc.obj)===canon(r.dados)){marcar(k,loc.obj,r.upd);continue}
+  if(r.col==='_obj'){if(r.apagado){delete S[r.id];desmarcar(k)}else{const a=S[r.id],b=r.dados;
+    if(ehObj(a)&&ehObj(b)){for(const x of Object.keys(a))delete a[x];Object.assign(a,b)}else S[r.id]=b;
+    marcar(k,S[r.id],r.upd)}n++;continue}
   const arr=S[r.col]=Array.isArray(S[r.col])?S[r.col]:[];const i=loc?arr.indexOf(loc.obj):-1;
-  if(r.apagado){if(i>=0)arr.splice(i,1);SNAP.delete(k)}
-  else{if(i>=0){const o=arr[i];for(const x of Object.keys(o))delete o[x];Object.assign(o,r.dados);SNAP.set(k,hashTxt(JSON.stringify(o)))}
-   else{arr.push(r.dados);SNAP.set(k,hashTxt(JSON.stringify(r.dados)))}}n++}
+  if(r.apagado){if(i>=0)arr.splice(i,1);desmarcar(k);UPDS.set(k,r.upd)}
+  else if(i>=0){const o=arr[i];for(const x of Object.keys(o))delete o[x];Object.assign(o,r.dados);marcar(k,o,r.upd)}
+  else{arr.push(r.dados);marcar(k,r.dados,r.upd)}n++}
  if(n&&Array.isArray(S.log))S.log.sort((a,b)=>(b.quando||'').localeCompare(a.quando||''));
  return n}
-/* troca de dados com a nuvem: primeiro sobe o que mudou aqui, depois baixa o que os outros mudaram */
+function rotinaDoDia(){if(assistido()&&S.ultRotina!==hoje()){rodarRotina();S.ultRotina=hoje();return true}return false}
+/* troca de dados com a nuvem: primeiro baixa o que os outros mudaram, depois sobe o que mudou aqui */
 async function nuvemSync(){if(!ONLINE||!SESSAO||!MEMBRO||NV.vazia||!NV.pronto||S.exemplo)return;if(NV.rodando){NV.de_novo=true;return}
- NV.rodando=true;let mudou=0;
- try{if(NV.sujo){NV.sujo=false;try{await nuvemEnviar()}catch(e){NV.sujo=true;throw e}}
-  if(!document.querySelector('.mback')){const t0=await horaServidor(),desde=NV.ultUpd||null;
-   mudou=nuvemAplicar(await nuvemLer(desde));NV.ultUpd=marcaMax(NV.ultUpd,t0)}
-  NV.erro='';NV.okEm=new Date().toISOString();await nvGuardar();if(mudou)await gravarAgora();
+ NV.rodando=true;let mudou=0,enviou=0;const primeira=!NV.jaSinc;NV.juntou=false;
+ try{if(primeira||!document.querySelector('.mback')){const t0=await horaServidor();
+   mudou=nuvemAplicar(await nuvemLer(NV.ultUpd||null));NV.ultUpd=marcaMax(NV.ultUpd,t0)}
+  if(primeira){NV.jaSinc=true;if(rotinaDoDia()){mudou++;NV.sujo=true}}
+  if(NV.sujo){NV.sujo=false;try{enviou=await nuvemEnviar()}catch(e){NV.sujo=true;throw e}}
+  if(NV.juntou)mudou++;
+  NV.erro='';NV.okEm=new Date().toISOString();if(mudou||enviou)await gravarAgora();
  }catch(e){NV.erro=(e&&e.message)||String(e)}
- NV.rodando=false;
+ NV.rodando=false;nvAviso();
  if(mudou&&!document.querySelector('.mback')&&!digitando())render();else{if(mudou)NV.pendRender=true;renderRodape()}
  if(NV.de_novo){NV.de_novo=false;setTimeout(nuvemSync,500)}}
+/* sem contato com a base: avisa na tela que a agenda pode não ser a mais recente */
+function nvAviso(){let d=document.getElementById('nv-aviso');if(!NV.erro){if(d)d.remove();return}
+ if(!d){d=document.createElement('div');d.id='nv-aviso';document.body.appendChild(d)}
+ d.textContent='⚠ Sem contato com a base online. A agenda desta tela pode estar desatualizada; o que você fizer sobe quando a conexão voltar.'}
+/* versão nova publicada: o sistema se atualiza sozinho quando ninguém está digitando nem com janela aberta */
+const BUILD='2026-12-11a';let _ultToque=Date.now();['pointerdown','keydown'].forEach(ev=>document.addEventListener(ev,()=>{_ultToque=Date.now()},true));
+async function conferirVersao(){try{const r=await fetch('versao.txt?t='+Date.now(),{cache:'no-store'});if(!r.ok)return;const v=(await r.text()).trim();
+ if(!/^[\w.-]{3,30}$/.test(v)||v===BUILD||sessionStorage.getItem('cons-versao')===v)return;
+ if(document.querySelector('.mback')||digitando()||(SESSAO&&MEMBRO&&(NV.rodando||NV.sujo))||Date.now()-_ultToque<20000)return;
+ await gravarAgora();sessionStorage.setItem('cons-versao',v);location.replace(location.pathname+'?v='+v)}catch(e){}}
 function digitando(){const a=document.activeElement;return !!(a&&a.closest&&a.closest('#view')&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)&&a.type!=='checkbox')}
 document.addEventListener('focusout',()=>setTimeout(()=>{if(NV.pendRender&&!digitando()&&!document.querySelector('.mback')){NV.pendRender=false;render()}},300));
 let _tNuvem=null;function nuvemAgendar(){if(!ONLINE)return;NV.sujo=true;if(!SESSAO)return;clearTimeout(_tNuvem);_tNuvem=setTimeout(nuvemSync,1500)}
@@ -2776,7 +2839,7 @@ async function nuvemBaixarTudo(){const t0=await horaServidor();const rows=await 
  for(const k of['pacientes','ags','espera','mensagens','conversas','usuarios','convenios','tipos','formas','log'])if(!Array.isArray(S[k]))S[k]=[];
  for(const k of['config','slots','precos','whats','modelos'])if(!S[k])S[k]=k==='config'?configPadrao():{};
  S.log.sort((a,b)=>(b.quando||'').localeCompare(a.quando||''));
- for(const [k,r] of linhasLocais())SNAP.set(k,hashTxt(JSON.stringify(r.obj)));migrar();NV.sujo=true;
+ {const U=new Map(rows.map(r=>[r.col+'|'+r.id,r.upd]));BASEJ=new Map();UPDS=new Map();for(const [k,r] of linhasLocais())marcar(k,r.obj,U.get(k))}NV.snapOk=true;migrar();NV.sujo=true;
  await gravarAgora();await nvGuardar();return true}
 /* o Acesso Total envia, uma única vez, a base deste navegador para a nuvem vazia */
 async function enviarBaseNuvem(){if(!MEMBRO||MEMBRO.perfil!=='admin')return;
@@ -2819,7 +2882,7 @@ async function loginEnviar(modo,f){const e=f.e?f.e.value.trim().toLowerCase():''
   const pt=/Invalid login/i.test(m)?'E-mail ou senha incorretos.':/not confirmed/i.test(m)?'E-mail ainda não confirmado: abra o link enviado para o seu e-mail.':/already registered/i.test(m)?'Este e-mail já tem senha. Use "Entrar" ou "Esqueci a senha".':/rate limit|security purposes/i.test(m)?'Muitas tentativas seguidas. Aguarde alguns minutos.':/should be different/i.test(m)?'A nova senha precisa ser diferente da senha inicial.':/at least|weak/i.test(m)?'Senha fraca: use ao menos 8 caracteres, misturando letras e números.':m;
   const box=$('#login .lmsg');if(box)box.innerHTML=esc(pt);else telaLogin(modo,esc(pt))}
  bt.disabled=false;return false}
-async function sair(){try{await nuvemSync()}catch(e){}NV.pronto=false;await SB.auth.signOut();SESSAO=null;MEMBRO=null;telaLogin('entrar','Você saiu do sistema.')}
+async function sair(){try{await nuvemSync()}catch(e){}NV.pronto=false;NV.jaSinc=false;await SB.auth.signOut();SESSAO=null;MEMBRO=null;telaLogin('entrar','Você saiu do sistema.')}
 let _entrando=false;
 async function entrarNoSistema(sessao){if(_entrando)return;_entrando=true;NV.pronto=false;SESSAO=sessao;telaLogin('espera');
  try{const email=norm(sessao.user.email||'');
@@ -2827,11 +2890,11 @@ async function entrarNoSistema(sessao){if(_entrando)return;_entrando=true;NV.pro
   if(!data||!data.ativo){_entrando=false;await SB.auth.signOut();SESSAO=null;return telaLogin('entrar','O e-mail <b>'+esc(email)+'</b> não está liberado para este sistema. Peça ao Estevão para cadastrá-lo em Usuários e acessos.')}
   if(data.trocar_senha){_entrando=false;return telaLogin('nova','Bem-vindo(a), <b>'+esc(data.nome||'')+'</b>! Este é o seu primeiro acesso: crie agora a sua senha pessoal. A senha inicial que você recebeu deixa de valer.')}
   MEMBRO=data;const info=await idbGet('nuvem');
-  if(info&&info.email===email&&!S.exemplo){NV.email=email;NV.ultUpd=info.ultUpd?new Date(info.ultUpd).toISOString():null;SNAP=new Map(Object.entries(info.snap||{}))}
+  NV.jaSinc=false;if(info&&info.v===2&&info.email===email&&!S.exemplo){NV.email=email;NV.ultUpd=info.ultUpd?new Date(info.ultUpd).toISOString():null;SNAP=new Map(Object.entries(info.snap||{}));BASEJ=new Map(Object.entries(info.base||{}));UPDS=new Map(Object.entries(info.upds||{}));NV.snapOk=true}
   else{NV.email=email;const ok=await nuvemBaixarTudo();NV.vazia=!ok;if(!ok){SNAP=new Map();NV.ultUpd=null}}
   window.AAX_PORTAL={email};identificar();
-  $('#login').style.display='none';const[a,b]=faixa(UI.f.periodo);UI.f.de=a;UI.f.ate=b;render();
-  NV.pronto=true;if(!NV.vazia)nuvemSync();if(bkpPendente())setTimeout(()=>fazerBackup(false),3000);
+  const[a,b]=faixa(UI.f.periodo);UI.f.de=a;UI.f.ate=b;
+  NV.pronto=true;if(!NV.vazia)await nuvemSync();$('#login').style.display='none';render();if(bkpPendente())setTimeout(()=>fazerBackup(false),3000);
  }catch(err){telaLogin('entrar','Não foi possível abrir a base online: '+esc(err.message||String(err))+'. Verifique a internet e tente de novo.')}
  _entrando=false}
 async function iniciarNuvem(){if(/[?&](e|s)=/.test(location.search))history.replaceState(null,"",location.origin+location.pathname+location.hash);telaLogin('espera');
@@ -2842,7 +2905,7 @@ async function iniciarNuvem(){if(/[?&](e|s)=/.test(location.search))history.repl
   if(ev==='TOKEN_REFRESHED'&&sessao)SESSAO=sessao});
  const{data}=await SB.auth.getSession();
  if(data.session&&!recuperando&&!/type=recovery/.test(location.hash))entrarNoSistema(data.session);else if(!recuperando)telaLogin('entrar');
- setInterval(()=>{if(SESSAO&&MEMBRO&&!document.hidden)nuvemSync()},10e3);
+ setInterval(()=>{if(SESSAO&&MEMBRO&&!document.hidden)nuvemSync()},10e3);setInterval(conferirVersao,60e3);conferirVersao();
  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&SESSAO&&MEMBRO)nuvemSync()})}
 carregar().then(()=>{if(ONLINE)return iniciarNuvem();const[a,b]=faixa(UI.f.periodo);UI.f.de=a;UI.f.ate=b;render();if(bkpPendente())setTimeout(()=>fazerBackup(false),3000)});
 </script>

@@ -435,7 +435,7 @@ textarea{min-height:80px;resize:vertical}
     <header class="top">
       <button class="hamb" onclick="abrirMenu()" aria-label="Abrir menu"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
       <div><h1 id="titulo">Agenda</h1><div class="sub" id="subtitulo"></div></div>
-      <div class="dir"><div class="quem" id="quem"></div></div>
+      <div class="dir"><a class="btn" id="btnPortal" href="https://estevaoaax.github.io/" title="Voltar ao portal de sistemas" style="padding:5px 10px;font-size:12px;text-decoration:none;display:inline-flex;align-items:center;gap:5px"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>Sistemas</a><div class="quem" id="quem"></div></div>
     </header>
     <div class="banner" id="banner"></div>
     <div class="so-print"><img id="plogo" alt="Dra Juliana Lacerda · Pediatra"><span id="ptexto"></span></div>
@@ -2819,7 +2819,7 @@ function nvAviso(){let d=document.getElementById('nv-aviso');if(!NV.erro){if(d)d
  if(!d){d=document.createElement('div');d.id='nv-aviso';document.body.appendChild(d)}
  d.textContent='⚠ Sem contato com a base online. A agenda desta tela pode estar desatualizada; o que você fizer sobe quando a conexão voltar.'}
 /* versão nova publicada: o sistema se atualiza sozinho quando ninguém está digitando nem com janela aberta */
-const BUILD='2026-12-11a';let _ultToque=Date.now();['pointerdown','keydown'].forEach(ev=>document.addEventListener(ev,()=>{_ultToque=Date.now()},true));
+const BUILD='2026-12-14a';let _ultToque=Date.now();['pointerdown','keydown'].forEach(ev=>document.addEventListener(ev,()=>{_ultToque=Date.now()},true));
 async function conferirVersao(){try{const r=await fetch('versao.txt?t='+Date.now(),{cache:'no-store'});if(!r.ok)return;const v=(await r.text()).trim();
  if(!/^[\w.-]{3,30}$/.test(v)||v===BUILD||sessionStorage.getItem('cons-versao')===v)return;
  if(document.querySelector('.mback')||digitando()||(SESSAO&&MEMBRO&&(NV.rodando||NV.sujo))||Date.now()-_ultToque<20000)return;
@@ -2975,6 +2975,7 @@ const TUT_D={
  'imprimir ou pdf':['Imprimir ou PDF','Gera a versão para impressão da tela, que também pode ser salva em PDF.','O próprio navegador.','O que sai é o que está filtrado na tela.','',''],
  'imprimir ou salvar pdf':['Imprimir ou salvar PDF','Gera a versão para impressão da tela, que também pode ser salva em PDF.','O próprio navegador.','O que sai é o que está filtrado na tela.','',''],
  'exportar excel':['Exportar Excel','Baixa os dados da tela em planilha.','Base do sistema, com os filtros atuais.','A planilha tem dados de pacientes: guarde em local seguro (LGPD).','',''],
+ 'sistemas':['Sistemas','Volta ao portal com todos os sistemas liberados para você (estevaoaax.github.io).','','O login é o mesmo: no portal você continua conectado.','Atalho de navegação: não altera nenhum dado.',''],
  'sair':['Sair','Encerra a sua sessão neste aparelho.','','Em computador compartilhado, sempre saia ao terminar.','Cada alteração fica registrada com o usuário que entrou.',''],
  'fechar':['Fechar','Fecha a janela sem salvar o que não foi salvo.','','','',''],
  'cancelar':['Cancelar','Fecha a janela sem fazer a ação.','','','',''],

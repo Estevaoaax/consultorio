@@ -522,15 +522,14 @@ const MODULOS=[
  {id:'horarios',nome:'Horários',ic:'horarios',sub:'Abrir e fechar horários e encaixes'},
  {id:'whats',nome:'WhatsApp',ic:'whats',sub:'Conexão, aplicações, mensagens e conversas'},
  {id:'cadastros',nome:'Preços e cadastros',ic:'cadastros',sub:'Tabela de preços, convênios, tipos de consulta e regras'},
- {id:'usuarios',nome:'Usuários e acessos',ic:'usuarios',sub:'Perfis por e-mail e permissão por módulo'}];
-/* Perfis fixos (decisão do Estevão, 06/12/2026): Acesso Total (só o Estevão), Acesso Médico (tudo, menos a tela de acessos)
+ {id:'usuarios',nome:'Registro e backup',ic:'usuarios',sub:'Registro de alterações e cópias de segurança da base'}];
+/* Perfis fixos (decisão do Estevão, 06/12/2026): Acesso Total (só o Estevão), Acesso Médico (tudo, menos a tela Registro e backup)
    e Acesso Secretária (sem financeiro e prontuário; não edita preços, metas nem troca a forma de pagamento de consulta finalizada). */
 const PERFIS_NOME={admin:'Acesso Total',medica:'Acesso Médico',secretaria:'Acesso Secretária'};
 const PERFIS_FIXOS={
  admin:{painel:'editar',financeiro:'editar',agenda:'editar',caixa:'editar',prontuario:'editar',pacientes:'editar',horarios:'editar',whats:'editar',cadastros:'editar',usuarios:'editar'},
  medica:{painel:'editar',financeiro:'editar',agenda:'editar',caixa:'editar',prontuario:'editar',pacientes:'editar',horarios:'editar',whats:'editar',cadastros:'editar',usuarios:'nao'},
  secretaria:{painel:'editar',financeiro:'nao',agenda:'editar',caixa:'editar',prontuario:'nao',pacientes:'editar',horarios:'editar',whats:'editar',cadastros:'ver',usuarios:'nao'}};
-const NIVEIS={nao:'Sem acesso',ver:'Só visualizar',editar:'Visualizar e editar'};
 const STATUS={
  agendado:{n:'Marcado',c:'info'},confirmado:{n:'Confirmado',c:'ok'},atendido:{n:'Atendido',c:'off'},
  faltou:{n:'Faltou',c:'bad'},cancelado:{n:'Desmarcado',c:'off'},remarcar:{n:'Pediu para remarcar',c:'warn'},
@@ -589,7 +588,7 @@ async function idbPut(k,o){const db=await idbAbrir();await new Promise((ok,er)=>
 async function idbChaves(){try{const db=await idbAbrir();const v=await new Promise(ok=>{const q=db.transaction('estado').objectStore('estado').getAllKeys();q.onsuccess=()=>ok(q.result);q.onerror=()=>ok([])});db.close();return v}catch(e){return[]}}
 
 /* ---------- Backup automático: todo dia às 20h, guardando os 3 arquivos mais recentes ----------
-   O arquivo vai para a pasta escolhida pelo Estevão (Usuários e acessos › Backup). O navegador só grava em pasta que o usuário escolheu;
+   O arquivo vai para a pasta escolhida pelo Estevão (Registro e backup). O navegador só grava em pasta que o usuário escolheu;
    por isso a pasta é escolhida uma vez e fica lembrada. Se o sistema estiver fechado às 20h, o backup é feito assim que ele for aberto.
    Se a pasta não estiver disponível (o navegador pede para liberar de novo depois de reiniciado), a cópia vai para dentro do próprio navegador
    e o Painel avisa o Estevão para reconectar a pasta. Na versão publicada, o backup diário passa a ser também do servidor. */
@@ -1056,7 +1055,7 @@ function render(){
  $('#app').classList.toggle('recolhido',UI.recolhido);
  const m=MODULOS.find(x=>x.id===UI.view);$('#titulo').textContent=m.nome;$('#subtitulo').textContent=m.sub;
  const u=usuario();$('#quem').innerHTML=`<button class="btn tut-btn${typeof TUT!=='undefined'&&TUT.on?' on':''}" onclick="tutAlternar()" title="Liga o guia: passe o mouse em qualquer item para aprender. Nada é alterado.">Modo tutorial</button>${u.perfil==='admin'?`<select class="visao-sel" onchange="mudarVisao(this.value)" title="Escolha a visão: veja exatamente a tela da médica ou da secretária">${opt('','Visão: Acesso Total',UI.verComo||'')}${opt('medica','Visão: Médica',UI.verComo||'')}${opt('secretaria','Visão: Secretária',UI.verComo||'')}</select>`:''}<div><b>${esc(u.nome)}</b><span>${PERFIS_NOME[perfilVisao()]}${UI.verComo?' (visão)':''}</span></div><span class="avatar" title="${esc(u.nome)} · ${PERFIS_NOME[u.perfil]}">${esc(u.nome.replace(/^Dra?\.\s*/,'').replace(/[^\p{L} ]/gu,'').split(' ').filter(Boolean).map(x=>x[0]).slice(0,2).join('').toUpperCase())}</span>${typeof ONLINE!=='undefined'&&ONLINE&&SESSAO?'<button class="btn" style="padding:5px 10px;font-size:12px" onclick="sair()">Sair</button>':''}`;
- $('#banner').innerHTML=(typeof ONLINE!=='undefined'&&ONLINE&&NV.vazia)?(MEMBRO&&MEMBRO.perfil==='admin'?'<b>A base online ainda está vazia.</b> '+(S.exemplo?'Este navegador está com a base de exemplo: carregue a base real (Usuários e acessos › Restaurar de um arquivo, ou a carga do AIO) e depois clique em <b>Enviar base para a nuvem</b>.':'<button class="btn pri" onclick="enviarBaseNuvem()">Enviar base deste navegador para a nuvem</button>'):'<b>A base online ainda está vazia.</b> O Estevão vai carregar os dados em breve. Por enquanto você vê a base de exemplo.'):S.exemplo?'<b>Protótipo v4 com dados fictícios.</b> Nenhuma mensagem é enviada a números reais. Os dados ficam só neste navegador até a ligação com o portal. <b>Não cadastre pacientes reais nesta versão.</b>':(typeof ONLINE!=='undefined'&&ONLINE)?'':'<b>Base carregada.</b> Arquivo aberto direto do computador: os dados ficam só neste navegador.';
+ $('#banner').innerHTML=(typeof ONLINE!=='undefined'&&ONLINE&&NV.vazia)?(MEMBRO&&MEMBRO.perfil==='admin'?'<b>A base online ainda está vazia.</b> '+(S.exemplo?'Este navegador está com a base de exemplo: carregue a base real (Registro e backup › Restaurar de um arquivo, ou a carga do AIO) e depois clique em <b>Enviar base para a nuvem</b>.':'<button class="btn pri" onclick="enviarBaseNuvem()">Enviar base deste navegador para a nuvem</button>'):'<b>A base online ainda está vazia.</b> O Estevão vai carregar os dados em breve. Por enquanto você vê a base de exemplo.'):S.exemplo?'<b>Protótipo v4 com dados fictícios.</b> Nenhuma mensagem é enviada a números reais. Os dados ficam só neste navegador até a ligação com o portal. <b>Não cadastre pacientes reais nesta versão.</b>':(typeof ONLINE!=='undefined'&&ONLINE)?'':'<b>Base carregada.</b> Arquivo aberto direto do computador: os dados ficam só neste navegador.';
  $('#banner').style.display=$('#banner').innerHTML?'':'none';
  $('#ptexto').innerHTML=(S.exemplo?'Protótipo v4 · <b>dados fictícios de exemplo</b> · ':'')+'Desenvolvido por AAX Consultores · Direitos reservados';
  renderNav();renderFiltros();renderView();renderRodape();salvar();avisarChegadas();
@@ -2846,27 +2845,14 @@ function addFeriado(){const d=$('#fl-d').value.trim(),n=$('#fl-n').value.trim();
  aplicarCfg(c=>{c.feriadosLocais=[...(c.feriadosLocais||[]),{tipo:'fixo',md,nome:n}]},'Feriado incluído.')}
 function tirarFeriado(i){aplicarCfg(c=>{c.feriadosLocais.splice(i,1)},'Feriado retirado.')}
 
-/* =================== USUÁRIOS E ACESSOS (só Acesso Total) =================== */
-const DESC_PERFIS={
- admin:'Tudo, inclusive esta tela de acessos e o registro de alterações. Só o Estevão.',
- medica:'Tudo (agenda, prontuário, pacientes, financeiro, preços, metas, WhatsApp), menos esta tela de acessos.',
- secretaria:'Agenda, pacientes, horários, WhatsApp e Painel de gestão. Não vê nem edita o financeiro e o prontuário; não edita preços, metas nem indicadores; não troca a forma de pagamento depois da consulta finalizada.'};
-function vUsuarios(v){const ed=edita('usuarios');
+/* =================== REGISTRO E BACKUP (só Acesso Total) ===================
+   Os acessos e perfis são geridos só no portal (Gestão de usuários), por decisão do Estevão em 22/12/2026. */
+function vUsuarios(v){
  const fu=UI.f.logU||'todos',fq=norm(UI.f.logQ||'');
  let LG=S.log;if(fu!=='todos')LG=LG.filter(x=>x.uid===fu);if(fq)LG=LG.filter(x=>norm(x.acao+' '+x.detalhe).includes(fq));
  const tot=LG.length;LG=LG.slice(0,300);
- v.innerHTML=`<div class="cab"><div><h2>Usuários e acessos</h2><p>Só o Acesso Total (Estevão) vê esta tela. Cada pessoa entra com o próprio login e tem um dos três perfis fixos.</p></div>${ed?'<div class="acoes"><button class="btn pri" onclick="novoUsuario()">+ Novo usuário</button></div>':''}</div>
+ v.innerHTML=`<div class="cab"><div><h2>Registro e backup</h2><p>Só o Acesso Total vê esta tela.</p></div></div>
  <div class="aviso" style="margin-bottom:14px;font-size:14px"><b>Nunca compartilhe sua senha.</b> Toda modificação feita no sistema fica registrada com o usuário que entrou (login e senha), a data, a hora e o que foi alterado. Quem empresta a senha responde pelo que for feito com ela.</div>
- <div class="g2"><div class="card" style="grid-column:1/-1"><h3>Usuários</h3><div class="tw"><table class="tbl resp"><thead><tr><th>Nome</th><th>CPF</th><th>E-mail de login</th><th>Perfil</th><th>Ativo</th><th>Senha inicial</th><th></th></tr></thead><tbody>${S.usuarios.map(u=>{const adm=u.perfil==='admin';return `<tr><td data-l="Nome"><b>${esc(u.nome)}</b></td>
-  <td data-l="CPF"><input id="uc-${u.id}" ${ed?'':'disabled'} inputmode="numeric" value="${esc(fmtCPF(u.cpf||''))}" placeholder="informar" style="min-width:130px" oninput="usrMudou('${u.id}')" onblur="this.value=fmtCPF(this.value)"></td>
-  <td data-l="E-mail"><input id="ue-${u.id}" ${ed?'':'disabled'} type="email" value="${esc(u.email)}" placeholder="definir" oninput="usrMudou('${u.id}')"></td>
-  <td data-l="Perfil">${adm?'<b>Acesso Total</b>':`<select id="up-${u.id}" ${ed?'':'disabled'} onchange="usrMudou('${u.id}')">${opt('medica',PERFIS_NOME.medica,u.perfil)}${opt('secretaria',PERFIS_NOME.secretaria,u.perfil)}</select>`}</td>
-  <td data-l="Ativo">${adm?'':`<label class="sw" style="margin:0"><input type="checkbox" ${u.ativo!==false?'checked':''} ${ed?'':'disabled'} onchange="setUsr('${u.id}','ativo',this.checked)"><span></span></label>`}</td>
-  <td data-l="Senha inicial">${adm?'<span class="fraco">a sua</span>':`<input id="uw-${u.id}" ${ed&&ONLINE?'':'disabled'} type="text" autocomplete="off" spellcheck="false" placeholder="${ONLINE?'mín. 8 caracteres':'só no sistema online'}" style="min-width:130px" oninput="usrMudou('${u.id}')">`}</td>
-  <td data-l="">${ed?`<button class="btn" id="us-${u.id}" onclick="salvarUsr('${u.id}')">Salvar</button>`:''}</td></tr>`}).join('')}</tbody></table></div>
-  <p class="fraco"><b>Como a pessoa entra:</b> informe o e-mail e uma <b>senha inicial</b> e clique em Salvar. Passe à pessoa o endereço do sistema e a senha inicial. No primeiro acesso o sistema obriga a criar a senha pessoal; a inicial deixa de valer. A senha inicial não fica guardada nesta base nem no registro. Para quem esqueceu a senha, defina uma nova senha inicial aqui. Só entram os e-mails cadastrados e ativos nesta tabela.</p></div>
- <div class="card"><h3>Perfis fixos</h3><div class="tw"><table class="tbl"><thead><tr><th>Perfil</th><th>O que pode</th></tr></thead><tbody>${Object.keys(PERFIS_NOME).map(p=>`<tr><td><b>${PERFIS_NOME[p]}</b></td><td>${DESC_PERFIS[p]}</td></tr>`).join('')}</tbody></table></div>
-  <div class="sec">Acesso por tela</div><div class="tw"><table class="tbl"><thead><tr><th>Tela</th>${Object.keys(PERFIS_NOME).map(p=>`<th>${PERFIS_NOME[p]}</th>`).join('')}</tr></thead><tbody>${MODULOS.map(m=>`<tr><td>${m.nome}</td>${Object.keys(PERFIS_NOME).map(p=>`<td>${NIVEIS[PERFIS_FIXOS[p][m.id]]}</td>`).join('')}</tr>`).join('')}</tbody></table></div></div></div>
  ${cardBackup()}
  <div class="card mt"><div class="cab" style="margin-bottom:8px"><div><h3 style="margin:0">Registro de alterações</h3><p>${tot} registro(s)${tot>LG.length?' · mostrando os 300 mais recentes':''}. Não há opção para editar ou apagar este registro.</p></div>
   <div class="acoes"><select onchange="UI.f.logU=this.value;renderView()">${opt('todos','Todos os usuários',fu)}${S.usuarios.map(u=>opt(u.id,u.nome,fu)).join('')}</select><input type="search" placeholder="Buscar (paciente, ação…)" value="${esc(UI.f.logQ||'')}" onchange="UI.f.logQ=this.value;renderView()" style="width:220px"><button class="btn" onclick="exportarLog()">Exportar Excel</button></div></div>
@@ -2881,43 +2867,6 @@ function cardBackup(){const bi=BKP.info||{};const ok=BKP.pasta&&BKP.perm==='gran
   <dt>Próximo</dt><dd>${(()=>{const p=bkpPrevisto();p.setDate(p.getDate()+(bkpPendente()?0:1));return fmtD(ymd(p))+' às '+BKP_HORA+'h'+(bkpPendente()?' (pendente: é feito em instantes)':'')})()}</dd></dl>
   <p class="fraco" id="bkp-nav"></p>
   <p class="fraco">O arquivo tem todos os dados, inclusive prontuários: guarde a pasta só neste computador e não envie o arquivo a ninguém. Para voltar a um backup, use Restaurar: antes de substituir, o sistema faz um backup da base atual.</p></div>`}
-/* tela de usuários: CPF, e-mail e perfil só gravam no botão Salvar da linha */
-function usrMudou(id){const b=document.getElementById('us-'+id);if(b){b.classList.add('pri');b.textContent='Salvar alterações'}}
-/* senha inicial: vai direto para o login online (nunca fica gravada na base nem no registro) */
-async function senhaInicial(email,senha){const{data,error}=await SB.rpc('definir_senha_inicial',{p_email:norm(email),p_senha:senha});if(error)throw error;return data}
-async function salvarUsr(id){const u=S.usuarios.find(x=>x.id===id);if(!u)return;
- const c=digitos(($('#uc-'+id)||{}).value||''),e=(($('#ue-'+id)||{}).value||'').trim(),pe=$('#up-'+id),sw=(($('#uw-'+id)||{}).value||'');
- if(sw){if(sw.length<8)return toast('A senha inicial precisa ter ao menos 8 caracteres.','warn');if(!e)return toast('Informe o e-mail antes da senha inicial.','warn');if(u.ativo===false)return toast('Ative o usuário antes de definir a senha.','warn')}
- if(c&&!cpfValido(c))return toast('CPF inválido: confira os 11 números.','warn');
- if(c&&S.usuarios.some(x=>x.id!==id&&x.cpf===c))return toast('CPF já usado por outro usuário.','warn');
- if(e&&!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e))return toast('E-mail inválido.','warn');
- if(e&&S.usuarios.some(x=>x.id!==id&&norm(x.email)===norm(e)))return toast('E-mail já usado por outro usuário.','warn');
- const mud=[],antigo=u.email;
- if(c!==(u.cpf||'')){mud.push('CPF '+(c?'***.'+c.slice(3,6)+'.'+c.slice(6,9)+'-**':'vazio'));u.cpf=c}
- if(e!==(u.email||'')){mud.push('e-mail '+(e||'vazio'));u.email=e}
- if(pe&&u.perfil!=='admin'&&pe.value!==u.perfil){mud.push('perfil '+PERFIS_NOME[pe.value]);u.perfil=pe.value}
- if(!mud.length&&!sw){render();return toast('Nada mudou nesta linha.')}
- if(mud.length){logar('Acessos',u.nome+': '+mud.join(', ')+' salvo(s)');render();toast('Dados de '+u.nome+' salvos.','ok')}
- if(typeof membroSync==='function')await membroSync(u,e!==antigo?antigo:null);
- if(sw){try{await senhaInicial(e,sw);logar('Acessos',u.nome+': senha inicial definida (troca obrigatória no primeiro acesso)');render();
-   toast('Senha inicial de '+u.nome+' definida. No primeiro acesso o sistema pede a senha pessoal.','ok')}
-  catch(err){const b=document.getElementById('us-'+id);if(b){b.classList.add('pri');b.textContent='Salvar alterações'}toast('Senha não definida: '+err.message,'bad')}}}
-function setUsr(id,k,v){const u=S.usuarios.find(x=>x.id===id);
- if(k==='email'&&v&&S.usuarios.some(x=>x.id!==id&&norm(x.email)===norm(v))){toast('E-mail já usado por outro usuário.','warn');return render()}
- if(k==='cpf'&&v&&!cpfValido(v)){toast('CPF inválido.','warn');return render()}
- if(k==='cpf'&&v&&S.usuarios.some(x=>x.id!==id&&x.cpf===v)){toast('CPF já usado por outro usuário.','warn');return render()}
- logar('Acessos',u.nome+': '+({cpf:'CPF',email:'e-mail',perfil:'perfil',ativo:'situação'}[k])+' alterado para '+(k==='perfil'?PERFIS_NOME[v]:k==='ativo'?(v?'ativo':'inativo'):k==='cpf'?(v?'***.'+v.slice(3,6)+'.'+v.slice(6,9)+'-**':'vazio'):v));
- const antigo=u.email;u[k]=v;render();toast('Usuário atualizado.','ok');if(typeof membroSync==='function')membroSync(u,k==='email'?antigo:null)}
-function novoUsuario(){modal('Novo usuário',`<div class="erros" id="nu-err"></div><div class="campo"><label>Nome completo <span class="ob">*</span></label><input id="nu-n"></div><div class="campo mt"><label>CPF <span class="ob">*</span></label><input id="nu-c" inputmode="numeric" onblur="this.value=fmtCPF(this.value)"></div><div class="campo mt"><label>E-mail de login <span class="ob">*</span></label><input id="nu-e" type="email"></div><div class="campo mt"><label>Perfil</label><select id="nu-p">${opt('secretaria',PERFIS_NOME.secretaria,'secretaria')}${opt('medica',PERFIS_NOME.medica)}</select></div>${ONLINE?'<div class="campo mt"><label>Senha inicial <span class="ob">*</span></label><input id="nu-s" type="text" autocomplete="off" spellcheck="false" placeholder="mínimo 8 caracteres"><p class="fraco" style="margin:4px 0 0">Passe à pessoa junto com o endereço do sistema. No primeiro acesso o sistema obriga a criar a senha pessoal.</p></div>':''}<div class="aviso mt"><b>Oriente a pessoa:</b> nunca compartilhar a senha. Toda modificação fica registrada com o usuário que entrou.</div>`,
- [{txt:'Cancelar'},{txt:'Incluir',cls:'pri',fn:el=>{const n=el.querySelector('#nu-n').value.trim().replace(/\s+/g,' '),c=digitos(el.querySelector('#nu-c').value),e=el.querySelector('#nu-e').value.trim();const er=[];
-  if(n.split(' ').length<2)er.push('Informe o nome completo.');if(!cpfValido(c))er.push('Informe um CPF válido.');else if(S.usuarios.some(x=>x.cpf===c))er.push('CPF já cadastrado.');
-  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e))er.push('Informe um e-mail válido.');else if(S.usuarios.some(x=>norm(x.email)===norm(e)))er.push('E-mail já cadastrado.');
-  const sw=el.querySelector('#nu-s')?el.querySelector('#nu-s').value:'';if(ONLINE&&sw.length<8)er.push('Defina a senha inicial (mínimo 8 caracteres).');
-  if(er.length){const b=el.querySelector('#nu-err');b.innerHTML=er.map(esc).join('<br>');b.style.display='block';return false}
-  const p=el.querySelector('#nu-p').value;const nu={id:'u'+uid(),nome:n,cpf:c,email:e,perfil:p,ativo:true};S.usuarios.push(nu);logar('Acessos','Novo usuário: '+n+' ('+PERFIS_NOME[p]+')');render();toast('Usuário incluído.','ok');
-  if(typeof membroSync==='function')(async()=>{await membroSync(nu);if(!sw)return;
-   try{await senhaInicial(e,sw);logar('Acessos',n+': senha inicial definida (troca obrigatória no primeiro acesso)');render();toast('Senha inicial de '+n+' definida.','ok')}
-   catch(err){toast('Usuário incluído, mas a senha não foi definida: '+err.message+'. Digite-a de novo na tabela e clique em Salvar.','bad')}})()}}])}
 function exportarLog(){if(!window.XLSX)return toast('Biblioteca de Excel não carregou (sem internet?).','warn');
  const rows=S.log.map(x=>({'Data':fmtD(diaLocal(x.quando)),'Hora':fmtDH(x.quando).slice(6),'Usuário':x.nome,'Perfil':PERFIS_NOME[x.perfil]||'','Área':x.acao,'O que foi feito':x.detalhe}));
  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rows),'Alteracoes');XLSX.writeFile(wb,'registro-de-alteracoes.xlsx')}
@@ -3091,7 +3040,7 @@ function nvAviso(){let d=document.getElementById('nv-aviso');if(!NV.erro){if(d)d
  if(!d){d=document.createElement('div');d.id='nv-aviso';document.body.appendChild(d)}
  d.textContent='⚠ Sem contato com a base online. A agenda desta tela pode estar desatualizada; o que você fizer sobe quando a conexão voltar.'}
 /* versão nova publicada: o sistema se atualiza sozinho quando ninguém está digitando nem com janela aberta */
-const BUILD='2026-12-14b';let _ultToque=Date.now();['pointerdown','keydown'].forEach(ev=>document.addEventListener(ev,()=>{_ultToque=Date.now()},true));
+const BUILD='2026-12-22a';let _ultToque=Date.now();['pointerdown','keydown'].forEach(ev=>document.addEventListener(ev,()=>{_ultToque=Date.now()},true));
 async function conferirVersao(){try{const r=await fetch('versao.txt?t='+Date.now(),{cache:'no-store'});if(!r.ok)return;const v=(await r.text()).trim();
  if(!/^[\w.-]{3,30}$/.test(v)||v===BUILD||sessionStorage.getItem('cons-versao')===v)return;
  if(document.querySelector('.mback')||digitando()||(SESSAO&&MEMBRO&&(NV.rodando||NV.sujo))||Date.now()-_ultToque<20000)return;
@@ -3123,12 +3072,6 @@ async function enviarBaseNuvem(){if(!MEMBRO||MEMBRO.perfil!=='admin')return;
    NV.vazia=false;NV.rodando=false;await nvGuardar();await nuvemSync();toast('Base enviada para a nuvem: '+n+' registros.','ok')}
   catch(e){NV.rodando=false;NV.prog='';toast('Envio interrompido: '+e.message+'. Clique de novo para continuar de onde parou.','bad');renderRodape()}
   render()})}
-/* tabela "membros": o que o Acesso Total muda na tela de acessos vale para o login */
-async function membroSync(u,emailAntigo){if(!ONLINE||!MEMBRO||MEMBRO.perfil!=='admin'||!u)return;
- try{const e=norm(u.email||'');
-  if(emailAntigo&&norm(emailAntigo)!==e&&norm(emailAntigo)!==NV.email)await SB.from('membros').update({ativo:false}).eq('email',norm(emailAntigo));
-  if(e){const{error}=await SB.from('membros').upsert({email:e,nome:u.nome,perfil:u.perfil,ativo:u.ativo!==false||e===NV.email},{onConflict:'email'});if(error)throw error}
- }catch(err){toast('Login não atualizado na nuvem: '+err.message,'bad')}}
 /* ---------- tela de entrada ---------- */
 function telaLogin(modo,msg){let w=$('#login');if(!w){w=document.createElement('div');w.id='login';document.body.appendChild(w)}
  const logo=$('#logoimg')?$('#logoimg').src:'';
@@ -3159,7 +3102,7 @@ let _entrando=false;
 async function entrarNoSistema(sessao){if(_entrando)return;_entrando=true;NV.pronto=false;SESSAO=sessao;telaLogin('espera');
  try{const email=norm(sessao.user.email||'');
   const{data,error}=await SB.from('membros').select('email,nome,perfil,ativo,trocar_senha').eq('email',email).maybeSingle();if(error)throw error;
-  if(!data||!data.ativo){_entrando=false;await SB.auth.signOut();SESSAO=null;return telaLogin('entrar','O e-mail <b>'+esc(email)+'</b> não está liberado para este sistema. Peça ao Estevão para cadastrá-lo em Usuários e acessos.')}
+  if(!data||!data.ativo){_entrando=false;await SB.auth.signOut();SESSAO=null;return telaLogin('entrar','O e-mail <b>'+esc(email)+'</b> não está liberado para este sistema. Peça ao Estevão para liberar o seu acesso.')}
   if(data.trocar_senha){_entrando=false;return telaLogin('nova','Bem-vindo(a), <b>'+esc(data.nome||'')+'</b>! Este é o seu primeiro acesso: crie agora a sua senha pessoal. A senha inicial que você recebeu deixa de valer.')}
   MEMBRO=data;const info=await idbGet('nuvem');
   NV.jaSinc=false;if(info&&info.v===2&&info.email===email&&!S.exemplo){NV.email=email;NV.ultUpd=info.ultUpd?new Date(info.ultUpd).toISOString():null;SNAP=new Map(Object.entries(info.snap||{}));BASEJ=new Map(Object.entries(info.base||{}));UPDS=new Map(Object.entries(info.upds||{}));NV.snapOk=true}
@@ -3229,7 +3172,7 @@ const TUT_TELAS={
  horarios:['Horários','Abre e fecha horários e encaixes dia a dia, por cima do expediente padrão definido em Preços e cadastros.',['Escolha o dia na faixa da semana.','Toque em um horário para abrir ou fechar.','Use os botões do dia para fechar tudo, voltar ao padrão ou liberar encaixes.'],'Fechar um horário com paciente marcado só é aceito com a antecedência mínima e manda a consulta para "resolver".'],
  whats:['WhatsApp','Prepara e registra todas as mensagens às famílias: confirmação, comprovante, lembrete, lista de espera, reativação, aniversário e cuidado.',['Em Conexão, veja o modo de envio.','Em Aplicações, ligue só as mensagens que o consultório quer usar.','Em Modelos, ajuste os textos.','Em Envios, acompanhe o que saiu e o que está pendente.'],'Mensagem de cuidado (pós-consulta e retorno) só vai para quem autorizou no cadastro.'],
  cadastros:['Preços e cadastros','Tabela de preços, convênios, tipos de consulta, formas de pagamento e as regras da agenda (expediente, duração, feriados).',['Mantenha a tabela de preços completa: o valor entra sozinho no agendamento.','Desative o que não usa mais em vez de apagar.','Revise as regras da agenda quando mudar o expediente.'],'A secretária só visualiza esta tela.'],
- usuarios:['Usuários e acessos','Quem entra no sistema, com qual perfil, e o registro de tudo o que foi alterado.',['Cadastre cada pessoa com o próprio e-mail.','Defina a senha inicial: no primeiro acesso o sistema obriga a trocar.','Consulte o registro de alterações quando precisar saber quem fez o quê.'],'Só o administrador (Acesso Total) vê esta tela.']};
+ usuarios:['Registro e backup','O registro de tudo o que foi alterado e as cópias de segurança da base.',['Consulte o registro de alterações quando precisar saber quem fez o quê.','Confira se o último backup foi feito e se a pasta está conectada.'],'Só o administrador (Acesso Total) vê esta tela. Os acessos das pessoas são geridos no portal.']};
 /* Dicionário: chave = texto do campo/título sem acento, em minúsculas. [título, o que é, de onde vem, cuidados, conceito, na prática] */
 const TUT_D={
  /* ---------- navegação e geral ---------- */
@@ -3442,13 +3385,7 @@ const TUT_D={
  'feriados':['Feriados','Feriados nacionais e locais que fecham a agenda.','Leis federais e municipais.','Pontos facultativos se fecham pela tela Horários.','',''],
  'ativo':['Ativo','Se o item está em uso.','','Desative em vez de apagar: o histórico depende dele.','',''],
  /* ---------- usuários ---------- */
- 'usuarios e acessos':['Usuários e acessos','Quem entra e com qual perfil.','','','',''],
- 'usuarios':['Usuários','Pessoas com acesso ao sistema.','','','',''],
- 'novo usuario':['Novo usuário','Cadastra uma pessoa.','','Defina a senha inicial: no primeiro acesso ela será trocada.','',''],
- 'e-mail de login':['E-mail de login','E-mail com que a pessoa entra.','','Um e-mail por pessoa.','',''],
- 'perfil':['Perfil','Acesso Total, Acesso Médico ou Acesso Secretária.','','','',''],
- 'senha inicial':['Senha inicial','Primeira senha, criada pelo administrador.','','Mínimo de 8 caracteres. A pessoa troca no primeiro acesso.','',''],
- 'perfis fixos':['Perfis fixos','O que cada perfil pode ver e editar.','','','',''],
+ 'registro e backup':['Registro e backup','Registro de alterações e cópias de segurança.','','','',''],
  'registro de alteracoes':['Registro de alterações','Quem fez o quê e quando.','Gravado automaticamente.','','',''],
  'backup da base':['Backup da base','Cópia de segurança dos dados.','','','',''],
  'salvar':['Salvar','Grava as alterações da linha.','','','',''],

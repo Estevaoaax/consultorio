@@ -312,6 +312,8 @@ textarea{min-height:80px;resize:vertical}
 .reg{border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:10px;background:#fff}
 .reg .rt{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:13px;color:var(--muted);margin-bottom:6px}
 .reg .rt b{color:var(--ink)}
+.reg-ass{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:13px;margin-top:10px;padding-top:8px;border-top:1px dashed var(--line)}
+.reg-ass .ac{display:flex;gap:6px;flex-wrap:wrap}
 .reg p{margin:4px 0;font-size:14px;white-space:pre-wrap}
 .ex-lin{display:grid;grid-template-columns:minmax(160px,1fr) 2fr auto;gap:8px;margin-bottom:8px;align-items:start}.ex-lin textarea{min-height:44px}@media(max-width:700px){.ex-lin{grid-template-columns:1fr auto}.ex-lin textarea{grid-column:1/-1;grid-row:2}}.reg .exs{margin-top:6px;padding:6px 10px;border-left:3px solid var(--accent);background:var(--accent-soft);border-radius:6px}
 .visao-sel{width:auto;font-size:12.5px;padding:5px 8px;border-color:var(--accent);font-weight:700}.visao-aviso{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;background:var(--warn-soft,#fff4e0);border:1px solid var(--warn);border-radius:10px;padding:8px 12px;margin-bottom:12px;font-size:13.5px}
@@ -1812,7 +1814,7 @@ function buscaPront(q,alvo){q=norm(q);const L=q.length<2?[]:S.pacientes.filter(p
   return `<button class="btn" style="width:100%;justify-content:space-between;margin-bottom:6px;white-space:normal;text-align:left" onclick="abrirProntuario('${p.id}')"><span><b>${esc(p.nome)}</b>${p.ativo?'':' <span class="chip off">inativo</span>'}<br><span class="fraco">${idade(p.nasc)} · resp. ${esc(respPrincipal(p).nome)}</span></span><span class="fraco">${pr?'próxima: '+fmtD(pr.data)+' '+pr.hora:''}</span></button>`}).join('')||(q.length>=2?'<div class="fraco">Nenhum paciente encontrado.</div>':'')}
 let PRF=null;
 /* Proteção das anotações: antes de trocar de paciente ou fechar a janela, avisa se há texto não salvo. */
-const camposReg=()=>['#r-tipo','#r-mot','#r-evo','#r-peso','#r-alt','#r-pc','#r-cond','#r-rec','#r-ret'].map(id=>{const e=document.querySelector('#prf '+id);return e?e.value:''}).join('')+[...document.querySelectorAll('#prf .ex-t,#prf .ex-r')].map(e=>e.value).join('|');
+const camposReg=semRec=>['#r-tipo','#r-mot','#r-evo','#r-peso','#r-alt','#r-pc','#r-cond','#r-rec','#r-ret'].filter(id=>semRec!==true||id!=='#r-rec').map(id=>{const e=document.querySelector('#prf '+id);return e?e.value:''}).join('')+[...document.querySelectorAll('#prf .ex-t,#prf .ex-r')].map(e=>e.value).join('|');
 function anotacoesSujas(){return !!(PRF&&PRF.el&&PRF.el.parentNode&&document.querySelector('#prf #r-evo')&&camposReg()!==PRF.snap)}
 function guardarAnotacoes(seguir){
  if(!anotacoesSujas())return seguir();
@@ -1857,9 +1859,11 @@ function formReg(reg,a,avulso){
  </div><div class="fg mt">
   <div class="campo full"><label>Conduta / orientações</label><textarea id="r-cond">${esc(reg?reg.conduta:'')}</textarea></div>
   ${campoReceita()}
-  <div class="campo"><label>Retorno indicado</label><input id="r-ret" type="date" min="${hoje()}" value="${pacDe(PRF.pacId).retorno&&pacDe(PRF.pacId).retorno>=hoje()?pacDe(PRF.pacId).retorno:''}"></div>
+  <div class="campo"><label>Retorno indicado</label><input id="r-ret" type="date" min="${hoje()}" value="${reg&&reg.retorno!=null?reg.retorno:pacDe(PRF.pacId).retorno&&pacDe(PRF.pacId).retorno>=hoje()?pacDe(PRF.pacId).retorno:''}"></div>
  </div>
- <div class="acoes mt"><button class="btn" onclick="salvarReg(false)">Salvar anotações</button>${a&&a.status!=='atendido'?'<button class="btn pri" onclick="salvarReg(true)">Salvar e finalizar consulta</button>':''}</div>
+ <div class="acoes mt"><button class="btn" onclick="salvarReg(false)">Salvar anotações</button>${a&&a.status!=='atendido'?'<button class="btn pri" onclick="salvarReg(true)">Salvar e finalizar consulta</button>':''}<button class="btn pri" id="r-assinar" onclick="assinarPront()">Assinar eletronicamente</button></div>
+ <div id="r-assin">${reg?assinRegHtml(reg,true):''}</div>
+ <p class="fraco">Assinar eletronicamente salva as anotações e gera o PDF do prontuário desta consulta, assinado com o certificado digital ICP-Brasil da médica. Se mudar as anotações depois, assine de novo: a versão assinada antes continua guardada.</p>
  <p class="fraco">As anotações podem ser ajustadas só no mesmo dia, por quem as criou, e cada ajuste guarda a versão anterior. Nenhum registro é apagado.</p>`}
 /* leitura de uma das últimas consultas, em janela própria: não mexe nas anotações que estão sendo escritas */
 function verRegAnterior(id){const p=pacDe(PRF.pacId);const x=p&&p.registros.find(r=>r.id===id);if(!x)return;
@@ -1917,9 +1921,9 @@ function calcGanho(){
   if(e&&s)s.innerHTML=textoGanho(c,e.value.trim()===''?'':Number(e.value))});
  atualizarGraficos();
 }
-function cardReg(x){return `<div class="reg"><div class="rt"><span><b>${fmtD(x.data)}${x.hora?' '+x.hora:''}</b> · ${esc(x.tipoId?tipoNome(x.tipoId):x.motivo||'Registro')}</span><span>${x.origem==='importacao'?'<span class="chip off">carga inicial</span> ':''}${x.origem==='sistema'&&x.criadoEm&&diaLocal(x.criadoEm)!==x.data?'<span class="chip warn">registrado em '+fmtD(diaLocal(x.criadoEm))+'</span> ':''}${x.versoes&&x.versoes.length?'<span class="chip off" title="'+esc(x.versoes.map(v=>'Até '+fmtDH(v.ate)+' ('+v.por+'): '+[v.motivo,v.evolucao,v.conduta].filter(Boolean).join(' · ')).join('\n'))+'">ajustado '+x.versoes.length+'x</span> ':''}${esc(x.autor||'')}</span></div>
+function cardReg(x){return `<div class="reg" data-reg="${esc(x.id)}"><div class="rt"><span><b>${fmtD(x.data)}${x.hora?' '+x.hora:''}</b> · ${esc(x.tipoId?tipoNome(x.tipoId):x.motivo||'Registro')}</span><span>${x.origem==='importacao'?'<span class="chip off">carga inicial</span> ':''}${x.origem==='sistema'&&x.criadoEm&&diaLocal(x.criadoEm)!==x.data?'<span class="chip warn">registrado em '+fmtD(diaLocal(x.criadoEm))+'</span> ':''}${x.versoes&&x.versoes.length?'<span class="chip off" title="'+esc(x.versoes.map(v=>'Até '+fmtDH(v.ate)+' ('+v.por+'): '+[v.motivo,v.evolucao,v.conduta].filter(Boolean).join(' · ')).join('\n'))+'">ajustado '+x.versoes.length+'x</span> ':''}${esc(x.autor||'')}</span></div>
   ${x.motivo?`<p><b>Motivo:</b> ${esc(x.motivo)}</p>`:''}${x.evolucao?`<p>${esc(x.evolucao)}</p>`:''}${x.conduta?`<p><b>Conduta:</b> ${esc(x.conduta)}</p>`:''}${x.exames&&x.exames.length?`<div class="exs"><b>Resultados de exames</b>${x.exames.map(e=>`<p><b>${esc(e.tipo)}:</b> ${esc(e.resultado||'—')}</p>`).join('')}</div>`:''}
-  ${x.peso||x.altura||x.pc?`<div class="med">${x.peso?`<span>Peso <b>${num(x.peso,2)} kg</b></span>`:''}${x.altura?`<span>Altura <b>${num(x.altura)} cm</b></span>`:''}${x.pc?`<span>PC <b>${num(x.pc)} cm</b></span>`:''}</div>`:''}${recsDoReg(x)}</div>`}
+  ${x.peso||x.altura||x.pc?`<div class="med">${x.peso?`<span>Peso <b>${num(x.peso,2)} kg</b></span>`:''}${x.altura?`<span>Altura <b>${num(x.altura)} cm</b></span>`:''}${x.pc?`<span>PC <b>${num(x.pc)} cm</b></span>`:''}</div>`:''}${recsDoReg(x)}${assinRegHtml(x)}</div>`}
 function listaRegs(){const p=pacDe(PRF.pacId),q=norm(PRF.busca);
  const regs=regsOrdenados(p).filter(x=>!q||norm([x.motivo,x.evolucao,x.conduta,...(x.exames||[]).map(e=>e.tipo+' '+e.resultado)].join(' ')).includes(q));
  return regs.length?regs.map(cardReg).join(''):'<div class="vazio">Sem registros.</div>'}
@@ -2053,7 +2057,7 @@ function salvarReg(finalizar){
  const p=pacDe(PRF.pacId),aAg=PRF.agId?S.ags.find(x=>x.id===PRF.agId):null;
  const a=aAg&&aAg.data<=hoje()&&['agendado','confirmado','atendido'].includes(aAg.status)?aAg:null;
  const val=id=>{const e=$(id);return e?e.value.trim():''};
- const dados={motivo:val('#r-mot'),evolucao:val('#r-evo'),conduta:val('#r-cond'),peso:val('#r-peso')===''?'':Number(val('#r-peso')),altura:val('#r-alt')===''?'':Number(val('#r-alt')),pc:val('#r-pc')===''?'':Number(val('#r-pc')),exames:exLidos()};
+ const dados={motivo:val('#r-mot'),evolucao:val('#r-evo'),conduta:val('#r-cond'),peso:val('#r-peso')===''?'':Number(val('#r-peso')),altura:val('#r-alt')===''?'':Number(val('#r-alt')),pc:val('#r-pc')===''?'':Number(val('#r-pc')),exames:exLidos(),retorno:val('#r-ret')};
  if(dados.exames.some(x=>!x.tipo)){toast('Informe o tipo de cada exame.','warn');return false}
  if(!dados.motivo&&!dados.evolucao&&!dados.conduta&&!dados.exames.length){toast('Escreva ao menos o motivo, as anotações, a conduta ou um resultado de exame.','warn');return false}
  if([dados.peso,dados.altura,dados.pc].some(x=>x!==''&&(isNaN(x)||x<0))){toast('Confira peso, altura e perímetro cefálico.','warn');return false}
@@ -2061,7 +2065,7 @@ function salvarReg(finalizar){
  let reg=a?regDaConsulta(p,a):regAvulsoHoje(p);
  logar('Prontuário',(reg?'Anotações alteradas: ':'Anotações registradas: ')+p.nome+(finalizar?' (consulta finalizada)':''));
  if(reg){if(!podeEditarReg(reg)){toast('Estas anotações já estão fechadas.','warn');return false}
-  const ant={motivo:reg.motivo,evolucao:reg.evolucao,conduta:reg.conduta,peso:reg.peso,altura:reg.altura,pc:reg.pc,exames:reg.exames||[],...(a?{}:{tipoId:reg.tipoId})};
+  const ant={motivo:reg.motivo,evolucao:reg.evolucao,conduta:reg.conduta,peso:reg.peso,altura:reg.altura,pc:reg.pc,exames:reg.exames||[],retorno:reg.retorno||'',...(a?{}:{tipoId:reg.tipoId})};
   if(JSON.stringify(ant)!==JSON.stringify(dados)){(reg.versoes=reg.versoes||[]).push({...ant,ate:new Date().toISOString(),por:usuario().nome});Object.assign(reg,dados,{alteradoEm:new Date().toISOString()})}}
  else{const agora=new Date();reg=a?{id:uid(),data:a.data,hora:a.hora,agId:a.id,tipoId:a.tipoId,origem:'sistema',...dados,autor:usuario().nome,criadoEm:agora.toISOString()}
   :{id:uid(),data:hoje(),hora:pad(agora.getHours())+':'+pad(agora.getMinutes()),agId:null,tipoId:dados.tipoId||'',origem:'sistema',...dados,autor:usuario().nome,criadoEm:agora.toISOString()};p.registros.push(reg)}
@@ -2103,7 +2107,7 @@ function regDaConsultaAtualAg(){const a=PRF.agId?S.ags.find(x=>x.id===PRF.agId):
 const RECEITA_SUGERIDA={medico:'Dra. Juliana Guimarães Lacerda Abdanur',crm:'72163',uf:'MG',esp:'Pediatria',endereco:'Rua Luiz Colombo, 705 - Centro - Araxá - MG',telefone:'(34) 3662-2516',cidade:'Araxá/MG',modelo:'simples'};
 function abrirDadosReceita(seguir){const c=S.config.receita||(S.exemplo?{}:RECEITA_SUGERIDA);const u=usuario();
  const nomeIni=c.medico||(u.perfil==='medica'?u.nome:'');
- modal('Dados do cabeçalho da receita',`<p class="fraco">Aparecem no topo de toda receita. São preenchidos uma vez e podem ser ajustados aqui.</p><div class="fg">
+ modal('Dados do cabeçalho da receita e do prontuário',`<p class="fraco">Aparecem no topo de toda receita e de todo prontuário assinado. São preenchidos uma vez e podem ser ajustados aqui.</p><div class="fg">
   <div class="campo full"><label>Nome do médico, como na receita</label><input id="rc-med" value="${esc(nomeIni)}" placeholder="Ex.: Dra. Juliana Lacerda"></div>
   <div class="campo"><label>CRM</label><input id="rc-crm" value="${esc(c.crm||'')}" inputmode="numeric"></div>
   <div class="campo"><label>UF do CRM</label><input id="rc-uf" value="${esc(c.uf||'MG')}" maxlength="2" style="text-transform:uppercase"></div>
@@ -2120,8 +2124,8 @@ function abrirDadosReceita(seguir){const c=S.config.receita||(S.exemplo?{}:RECEI
 async function chamarAssinador(rota,corpo){
  const r=await fetch(ASSINADOR+rota,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(corpo||{})});
  const j=await r.json();if(j.erro)throw new Error(j.erro);return j}
-function assinadorAusente(){modal('Assinador não encontrado neste computador',`<p>Para assinar a receita, este computador precisa do <b>Assinador do Consultório</b>, um programa pequeno e gratuito que liga o sistema ao seu certificado digital (A1 instalado no Windows ou A3 em token ou cartão).</p>
- <ol><li>Baixe o instalador: <a href="${ASSINADOR_INSTALAR}" download>instalar-assinador.cmd</a>.</li><li>Abra o arquivo baixado. Se o Windows avisar, clique em <b>Mais informações › Executar assim mesmo</b>.</li><li>Volte aqui e clique de novo em <b>Assinar digitalmente</b>. Se o navegador perguntar se pode acessar dispositivos da rede local, clique em <b>Permitir</b>.</li></ol>
+function assinadorAusente(rotulo){modal('Assinador não encontrado neste computador',`<p>Para assinar receitas e prontuários, este computador precisa do <b>Assinador do Consultório</b>, um programa pequeno e gratuito que liga o sistema ao seu certificado digital (A1 instalado no Windows ou A3 em token ou cartão).</p>
+ <ol><li>Baixe o instalador: <a href="${ASSINADOR_INSTALAR}" download>instalar-assinador.cmd</a>.</li><li>Abra o arquivo baixado. Se o Windows avisar, clique em <b>Mais informações › Executar assim mesmo</b>.</li><li>Volte aqui e clique de novo em <b>${esc(rotulo||'Assinar digitalmente')}</b>. Se o navegador perguntar se pode acessar dispositivos da rede local, clique em <b>Permitir</b>.</li></ol>
  <p class="fraco">O assinador liga sozinho quando o Windows inicia. Ele só atende este computador e não guarda certificado, senha nem PIN. No A3, o token precisa estar conectado e com o programa do fabricante instalado.</p>`,[{txt:'Fechar',cls:'pri'}],{largo:true})}
 let _assinando=false;
 async function assinarReceita(){
@@ -2131,49 +2135,121 @@ async function assinarReceita(){
  const c=recCfg();if(!c.crm||!c.medico)return abrirDadosReceita(assinarReceita);
  const modelo=($('#r-mod')||{}).value||c.modelo||'simples',endPac=(($('#r-endp')||{}).value||'').trim();
  if(modelo==='especial'&&!endPac){toast('No receituário especial, informe o endereço do paciente.','warn');const e=$('#r-endp');if(e)e.focus();return}
- const p=pacDe(PRF.pacId);_assinando=true;
- const bt=document.querySelector('#prf .rec-campo .btn.pri');if(bt){bt.disabled=true;bt.textContent='Aguardando o certificado…'}
- const volta=()=>{_assinando=false;if(bt){bt.disabled=false;bt.textContent='Assinar digitalmente'}};
+ const p=pacDe(PRF.pacId),agId=regDaConsultaAtualAg(),data=PRF.dataAtual||hoje();
+ return assinarDocumento({bt:document.querySelector('#prf .rec-campo .btn.pri'),rotulo:'Assinar digitalmente',oque:'receita',medico:c.medico,
+  resumo:(MODELOS_RECEITA[modelo]||'Receita')+' de '+p.nome+': '+texto.trim().split('\n')[0].slice(0,80),
+  gerar:(cert,agora)=>pdfReceita({p,texto,cert,agora,c,modelo,endPac}),
+  guardar:base=>{const rec={...base,pacienteId:p.id,agId:agId||null,data,texto,modelo,endPac:modelo==='especial'?endPac:'',medico:c.medico,crm:c.uf+' '+c.crm};
+   (S.receitas=S.receitas||[]).push(rec);logar('Prontuário','Receita assinada digitalmente: '+p.nome+' · certificado de '+rec.assinadoPor);
+   if(ta)ta.value='';salvar();
+   if(PRF&&PRF.pacId===p.id){const L=$('#r-recs');if(L)L.innerHTML=listaReceitasHtml(receitasDaConsulta(p.id,rec.agId,rec.data));const cr=$('#pr-recs');if(cr)cr.outerHTML=cardReceitas(p);p.registros.filter(x=>recsDaConsulta(p.id,x).some(r=>r.id===rec.id)).forEach(x=>atualizarAssin(p.id,x.id))}
+   documentoPronto(rec.id)}})}
+/* rotina única de assinatura (receita e prontuário): escolhe o certificado, monta o PDF, assina e entrega o registro pronto para guardar */
+/* o certificado é da médica do cabeçalho? Mesmo primeiro nome e ao menos um sobrenome em comum (o certificado pode ter nome de solteira) */
+function mesmoTitular(cert,medico){const ps=s=>norm(String(s||'').replace(/:\d+\s*$/,'')).replace(/^(dra?|doutora?)\.?\s+/,'').split(/[^a-z]+/).filter(x=>x.length>2);const a=ps(cert),b=ps(medico);
+ return a.length>1&&b.length>1&&a[0]===b[0]&&a.slice(1).some(x=>b.slice(1).includes(x)&&!['dos','das'].includes(x))}
+async function assinarDocumento({bt,rotulo,oque,resumo,medico,gerar,guardar}){
+ if(_assinando)return;_assinando=true;
+ if(bt){bt.disabled=true;bt.textContent='Aguardando o certificado…'}
+ const volta=()=>{_assinando=false;if(bt){bt.disabled=false;bt.textContent=rotulo}};
  let cert;
- try{cert=await chamarAssinador('/certificado',{resumo:(MODELOS_RECEITA[modelo]||'Receita')+' de '+p.nome+': '+texto.trim().split('\n')[0].slice(0,80)})}catch(e){volta();if(e instanceof TypeError)return assinadorAusente();return toast(e.message,'warn')}
+ try{cert=await chamarAssinador('/certificado',{resumo})}catch(e){volta();if(e instanceof TypeError)return assinadorAusente(rotulo);return toast(e.message,'warn')}
  if(cert.cancelado){volta();return toast('Assinatura cancelada.')}
  const seguir=async()=>{
-  try{const agora=new Date();const info={p,texto,cert,agora,c,modelo,endPac};
-   const{bytes,ini,fim}=pdfReceita(info);
+  try{const agora=new Date();const{bytes,ini,fim}=gerar(cert,agora);
    const conteudo=new Uint8Array(bytes.length-(fim-ini));conteudo.set(bytes.subarray(0,ini),0);conteudo.set(bytes.subarray(fim),ini);
    if(bt)bt.textContent='Assinando…';
    const r=await chamarAssinador('/assinar',{token:cert.token,conteudo:b64Bytes(conteudo)});
    const cms=bytesB64(r.cms);let hex='';for(const x of cms)hex+=x.toString(16).padStart(2,'0');
    if(hex.length>fim-ini-2)throw new Error('Assinatura maior que o espaço reservado no PDF.');
    for(let i=0;i<hex.length;i++)bytes[ini+1+i]=hex.charCodeAt(i);
-   const agId=regDaConsultaAtualAg();
-   const rec={id:uid(),pacienteId:p.id,agId:agId||null,data:PRF.dataAtual||hoje(),hora:pad(agora.getHours())+':'+pad(agora.getMinutes()),texto,
-    pdf:b64Bytes(bytes),modelo,endPac:modelo==='especial'?endPac:'',assinadoPor:cert.nome,cpf:cpfMasc(cert.cpf),emissor:cert.emissor||'',icp:!!cert.icp,certValidade:cert.validade||'',
-    medico:c.medico,crm:c.uf+' '+c.crm,assinadoEm:agora.toISOString(),autor:usuario().nome,criadoEm:agora.toISOString()};
-   (S.receitas=S.receitas||[]).push(rec);
-   logar('Prontuário','Receita assinada digitalmente: '+p.nome+' · certificado de '+cert.nome);
-   if(ta)ta.value='';salvar();volta();
-   const L=$('#r-recs');if(L)L.innerHTML=listaReceitasHtml(receitasDaConsulta(p.id,rec.agId,rec.data));
-   const cr=$('#pr-recs');if(cr)cr.outerHTML=cardReceitas(p);
-   receitaPronta(rec.id)}
+   /* o espaço reservado que sobrou (só zeros) não é guardado: z=[posição, quantos]. bytesDoc() devolve o PDF idêntico ao assinado */
+   const pz=ini+1+hex.length,nz=fim-1-pz,curto=new Uint8Array(bytes.length-nz);curto.set(bytes.subarray(0,pz),0);curto.set(bytes.subarray(pz+nz),pz);
+   volta();
+   guardar({id:uid(),hora:pad(agora.getHours())+':'+pad(agora.getMinutes()),pdf:b64Bytes(curto),z:[pz,nz],assinadoPor:cert.nome,cpf:cpfMasc(cert.cpf),emissor:cert.emissor||'',icp:!!cert.icp,certValidade:cert.validade||'',
+    assinadoEm:agora.toISOString(),autor:usuario().nome,criadoEm:agora.toISOString()})}
   catch(e){volta();toast(e instanceof TypeError?'O assinador parou de responder. Tente de novo.':e.message,'warn')}};
- /* base real: receita só com certificado ICP-Brasil (a assinada não pode ser apagada). Na base de exemplo, dá para testar. */
- if(!cert.icp&&!S.exemplo){volta();modal('Certificado fora da ICP-Brasil',`<p>Não foi possível confirmar que o certificado escolhido (<b>${esc(cert.nome)}</b>) é da ICP-Brasil, e receita assinada fora da ICP-Brasil não vale como receita digital. A receita não foi assinada.</p><p class="fraco">Se o certificado é ICP-Brasil, confira se o token está conectado e se a cadeia de certificados da autoridade certificadora está instalada no Windows.</p>`,[{txt:'Entendi',cls:'pri'}]);return}
- if(!cert.icp){modal('Certificado fora da ICP-Brasil',`<p>Não foi possível confirmar que o certificado escolhido (<b>${esc(cert.nome)}</b>) é da ICP-Brasil. Receita assinada com certificado fora da ICP-Brasil <b>não vale como receita digital</b>: farmácias e o validador do ITI não a aceitam.</p><p class="fraco">Se o certificado é ICP-Brasil, confira se a cadeia de certificados da autoridade certificadora está instalada no Windows.</p>`,[{txt:'Cancelar',fn:()=>{volta()}},{txt:'Assinar mesmo assim',cls:'perigo',fn:()=>{seguir()}}]);return}
- seguir()}
-function receitaPronta(id){const r=(S.receitas||[]).find(x=>x.id===id);if(!r)return;const p=pacDe(r.pacienteId);
- modal('Receita assinada',`<p>Receita de <b>${esc(p.nome)}</b> assinada digitalmente por <b>${esc(r.assinadoPor)}</b> e guardada no prontuário.</p>
-  <div class="rec-prev">${esc(r.texto).replace(/\n/g,'<br>')}</div>
-  <p class="fraco">Envie pelo WhatsApp do consultório ou salve o PDF.</p>`,
-  [{txt:'Fechar'},{txt:'Abrir PDF',fn:()=>{abrirReceitaPdf(id);return false}},{txt:'Salvar PDF',fn:()=>{baixarReceita(id);return false}},{txt:'Enviar ao responsável',cls:'pri',fn:()=>{enviarReceita(id)}}],{largo:true})}
-const nomeArqReceita=r=>('Receita '+(pacDe(r.pacienteId)||{nome:''}).nome+' '+fmtD(r.data).replace(/\//g,'-')).normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^\w\- ]/g,'').trim().replace(/\s+/g,'-')+'.pdf';
-const arqReceita=r=>new File([bytesB64(r.pdf)],nomeArqReceita(r),{type:'application/pdf'});
-function abrirReceitaPdf(id){const r=(S.receitas||[]).find(x=>x.id===id);if(!r)return;const u=URL.createObjectURL(arqReceita(r));window.open(u,'_blank','noopener');setTimeout(()=>URL.revokeObjectURL(u),60000)}
-function baixarReceita(id){const r=(S.receitas||[]).find(x=>x.id===id);if(!r)return;const f=arqReceita(r);const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000)}
-async function enviarReceita(id){const r=(S.receitas||[]).find(x=>x.id===id);if(!r)return;const p=pacDe(r.pacienteId),resp=respPrincipal(p)||{};
- const txt=`Olá, ${primeiro(resp.nome)}! Segue a receita de ${primeiro(p.nome)}, assinada digitalmente por ${r.medico||r.assinadoPor}.`;
- const f=arqReceita(r);const reg=como=>{(r.envios=r.envios||[]).push({quando:new Date().toISOString(),por:usuario().nome,como});logar('Prontuário','Receita enviada ('+como+'): '+p.nome);salvar()};
- if(matchMedia('(pointer:coarse)').matches&&navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f],title:f.name,text:txt});reg('compartilhar do sistema');toast('Receita compartilhada.','ok');return}catch(e){if(e&&e.name==='AbortError')return}}
+ /* base real: só com certificado ICP-Brasil (o documento assinado não pode ser apagado). Na base de exemplo, dá para testar. */
+ const retomar=()=>{if(_assinando)return false;_assinando=true;if(bt){bt.disabled=true;bt.textContent='Assinando…'}};
+ const conferirTitular=()=>{if(mesmoTitular(cert.nome,medico))return seguir();volta();
+  modal('Confira o certificado',`<p>O certificado escolhido está em nome de <b>${esc(cert.nome)}</b>, diferente da médica do cabeçalho, <b>${esc(medico)}</b>.</p><p>O documento assinado não pode ser alterado nem apagado. Se escolheu o certificado errado, cancele e escolha o certo.</p>`,
+   [{txt:'Cancelar'},{txt:'Assinar com este certificado',cls:'perigo',fn:()=>{if(retomar()!==false)seguir()}}])};
+ if(!cert.icp){const real=!S.exemplo;volta();
+  modal('Certificado fora da ICP-Brasil',`<p>Não foi possível confirmar que o certificado escolhido (<b>${esc(cert.nome)}</b>) é da ICP-Brasil.${real?` O documento (${oque}) <b>não foi assinado</b>.`:' Na base de exemplo dá para assinar só como teste.'}</p><p class="fraco">Se o certificado é ICP-Brasil, confira se o token está conectado e se a cadeia de certificados da autoridade certificadora está instalada no Windows.</p>`,
+   real?[{txt:'Entendi',cls:'pri'}]:[{txt:'Cancelar'},{txt:'Assinar mesmo assim',cls:'perigo',fn:()=>{if(retomar()!==false)conferirTitular()}}]);return}
+ conferirTitular()}
+const docAss=id=>(S.receitas||[]).find(x=>x.id===id)||(S.prontAss||[]).find(x=>x.id===id);
+function bytesDoc(r){const b=bytesB64(r.pdf);if(!r.z)return b;const[p,n]=r.z,u=new Uint8Array(b.length+n);u.fill(48);u.set(b.subarray(0,p),0);u.set(b.subarray(p),p+n);return u}
+
+/* =================== PRONTUÁRIO ASSINADO (pedido do Estevão, 23/12/2026) ===================
+   "Assinar eletronicamente" salva as anotações, gera o PDF da consulta e assina com o certificado ICP-Brasil da médica,
+   pelo mesmo assinador da receita. Cada assinatura vira um documento próprio (coleção "prontAss"), nunca alterado nem apagado.
+   Se a anotação mudar depois (permitido só no mesmo dia), o sistema avisa e pede nova assinatura; a versão assinada antes continua guardada. */
+const recsDaConsulta=(pid,x)=>(S.receitas||[]).filter(r=>r.pacienteId===pid&&(x.agId?r.agId===x.agId:(!r.agId&&r.data===x.data)));
+/* tudo o que entra no PDF e pode mudar depois, inclusive as receitas da consulta */
+const conteudoReg=(x,pid)=>hashTxt(canon([x.retorno||'',recsDaConsulta(pid||PRF.pacId,x).map(r=>r.id).sort(),x.data,x.hora||'',x.tipoId||'',x.motivo||'',x.evolucao||'',x.conduta||'',String(x.peso??''),String(x.altura??''),String(x.pc??''),(x.exames||[]).map(e=>[e.tipo||'',e.resultado||''])]));
+const assDoReg=x=>(S.prontAss||[]).filter(r=>r.regId===x.id).sort((a,b)=>String(b.assinadoEm).localeCompare(String(a.assinadoEm)));
+const dhAno=iso=>{const d=new Date(iso);return d.toLocaleDateString('pt-BR')+' às '+pad(d.getHours())+':'+pad(d.getMinutes())};
+function assinRegHtml(x,noForm){if(!x||x.origem!=='sistema')return'';const L=assDoReg(x),u=L[0],ok=u&&u.conteudo===conteudoReg(x);
+ const bt=(!noForm&&edita('prontuario'))?`<button class="btn sm${ok?'':' pri'}" onclick="assinarRegistro('${x.id}',this)">${u?'Assinar de novo':'Assinar eletronicamente'}</button>`:'';
+ if(!u)return `<div class="reg-ass"><span class="chip off">prontuário não assinado</span>${bt}</div>`;
+ return `<div class="reg-ass"><span class="chip ${ok?'ok':'warn'}">${ok?'assinado eletronicamente':'anotações ou receitas mudaram depois da assinatura: assine de novo'}</span>${u.icp?'':'<span class="chip warn">certificado fora da ICP-Brasil</span>'}<span class="fraco">${ok?'':'última assinatura '}em ${dhAno(u.assinadoEm)}, por ${esc(u.assinadoPor)}</span>
+  <span class="ac">${bt}<button class="btn sm" onclick="abrirReceitaPdf('${u.id}')">Abrir PDF</button><button class="btn sm" onclick="baixarReceita('${u.id}')">Salvar PDF</button><button class="btn sm" onclick="enviarReceita('${u.id}')">Enviar ao responsável</button></span>
+  ${L.length>1?`<div class="fraco" style="flex:0 0 100%">Versões assinadas antes: ${L.slice(1).map(r=>`<a href="#" onclick="abrirReceitaPdf('${r.id}');return false">${dhAno(r.assinadoEm)}</a>`).join(' · ')}</div>`:''}</div>`}
+/* atualiza só a situação da assinatura na tela: não redesenha o prontuário, para não perder o que está sendo digitado */
+function atualizarAssin(pid,regId){if(!PRF||PRF.pacId!==pid)return;const x=pacDe(pid).registros.find(r=>r.id===regId);if(!x)return;
+ document.querySelectorAll('.reg[data-reg="'+regId+'"]').forEach(e=>{e.outerHTML=cardReg(x)});const f=$('#r-assin');if(f&&PRF.atualId===regId)f.innerHTML=assinRegHtml(x,true)}
+/* botão da consulta atual: salva o que estiver na tela e assina */
+function assinarPront(){if(_assinando)return;
+ if((anotacoesSujas()||!PRF.atualId)&&salvarReg(false)===false)return;
+ if(PRF.atualId)assinarRegistro(PRF.atualId,$('#r-assinar'))}
+function assinarRegistro(id,bt,deNovo){
+ if(_assinando)return;if(!edita('prontuario'))return toast('Seu perfil não assina prontuário.','warn');
+ const p=pacDe(PRF.pacId),x=p&&p.registros.find(r=>r.id===id);if(!x)return;
+ const u=assDoReg(x)[0];if(u&&u.conteudo===conteudoReg(x)&&!deNovo)return void modal('Prontuário já assinado',`<p>Estas anotações já foram assinadas em ${dhAno(u.assinadoEm)}, por <b>${esc(u.assinadoPor)}</b>, e não mudaram depois disso.</p><p>Assine de novo só se foi usado o certificado errado. A assinatura anterior continua guardada.</p>`,[{txt:'Voltar',cls:'pri'},{txt:'Assinar de novo',fn:()=>{setTimeout(()=>assinarRegistro(id,bt,true),50)}}]);
+ if(PRF.atualId===id&&bt&&bt.id!=='r-assinar'&&anotacoesSujas())return toast('Há anotações desta consulta não salvas. Use o botão Assinar eletronicamente da consulta atual.','warn');
+ const c=recCfg();if(!c.crm||!c.medico)return abrirDadosReceita(()=>assinarRegistro(id,bt,deNovo));
+ let conteudo='';const tela=PRF.atualId===id?camposReg(true):null;
+ return assinarDocumento({bt,rotulo:bt?bt.textContent:'Assinar eletronicamente',oque:'prontuário',medico:c.medico,
+  resumo:'Prontuário de '+p.nome+', consulta de '+fmtD(x.data)+(x.hora?' às '+x.hora:''),
+  gerar:(cert,agora)=>{const y=pacDe(p.id).registros.find(r=>r.id===id)||x;conteudo=conteudoReg(y,p.id);return pdfReceita({p,texto:textoProntuario(p,y),cert,agora,c,modelo:'prontuario',reg:y})},
+  guardar:base=>{const rec={...base,tipo:'prontuario',pacienteId:p.id,regId:id,agId:x.agId||null,data:x.data,horaConsulta:x.hora||'',conteudo,medico:c.medico,crm:c.uf+' '+c.crm};
+   (S.prontAss=S.prontAss||[]).push(rec);logar('Prontuário','Prontuário assinado eletronicamente: '+p.nome+', consulta de '+fmtD(x.data)+' · certificado de '+rec.assinadoPor);
+   salvar();atualizarAssin(p.id,id);documentoPronto(rec.id);
+   if(tela!==null&&PRF&&PRF.atualId===id&&$('#r-assin')&&camposReg(true)!==tela){$('#r-assin').insertAdjacentHTML('afterbegin','<div class="info" style="margin-top:10px">Há texto digitado depois da assinatura, que não entrou no documento. Clique de novo em Assinar eletronicamente.</div>');toast('O que foi digitado durante a assinatura não entrou no documento. Assine de novo.','warn')}}})}
+/* texto do documento; linha iniciada por \x01 sai em negrito */
+function textoProntuario(p,x){const r=respPrincipal(p)||{},T=[],tit=t=>T.push('','\x01'+t),v=n=>num(n,6);
+ T.push('\x01IDENTIFICAÇÃO','Paciente: '+p.nome,'Nascimento: '+fmtD(p.nasc)+(p.nasc?' ('+idade(p.nasc,x.data)+' na data da consulta)':'')+(p.sexo==='M'?' · Sexo: masculino':p.sexo==='F'?' · Sexo: feminino':'')+(p.cpf?' · CPF: '+fmtCPF(p.cpf):''));
+ if(r.nome)T.push('Responsável: '+r.nome+(r.parentesco?' ('+r.parentesco+')':'')+(r.cpf?' · CPF: '+fmtCPF(r.cpf):''));
+ if(p.alergias)T.push('Alergias (cadastro na data da assinatura): '+p.alergias);
+ T.push('Consulta: '+fmtD(x.data)+(x.hora?' às '+x.hora:'')+(x.tipoId?' · '+tipoNome(x.tipoId):''));
+ if(x.motivo){tit('MOTIVO / QUEIXA');T.push(x.motivo)}
+ if(x.evolucao){tit('ANOTAÇÕES DA CONSULTA (EVOLUÇÃO E EXAME)');T.push(x.evolucao)}
+ if(x.exames&&x.exames.length){tit('RESULTADOS DE EXAMES');x.exames.forEach(e=>T.push((e.tipo||'Exame')+': '+(e.resultado||'sem resultado informado')))}
+ const tem=n=>n!==''&&n!=null,md=[tem(x.peso)&&'Peso: '+v(x.peso)+' kg',tem(x.altura)&&'Altura: '+v(x.altura)+' cm',tem(x.pc)&&'Perímetro cefálico: '+v(x.pc)+' cm'].filter(Boolean);
+ if(md.length){tit('MEDIDAS');T.push(md.join(' · '))}
+ if(x.conduta){tit('CONDUTA / ORIENTAÇÕES');T.push(x.conduta)}
+ if(x.retorno){tit('RETORNO INDICADO');T.push(fmtD(x.retorno))}
+ const R=recsDaConsulta(p.id,x);
+ if(R.length){tit('RECEITAS ASSINADAS NESTA CONSULTA');R.forEach(q=>T.push((q.modelo==='especial'?'Receituário especial':'Receita')+' assinada em '+dhAno(q.assinadoEm)+':',q.texto))}
+ tit('REGISTRO NO SISTEMA');T.push('Criado em '+(x.criadoEm?dhAno(x.criadoEm):fmtD(x.data))+(x.autor?' por '+x.autor:'')+'.'+(x.versoes&&x.versoes.length?' Ajustado '+x.versoes.length+' vez(es), a última em '+dhAno(x.alteradoEm||x.versoes[x.versoes.length-1].ate)+'.':''));
+ return T.join('\n')}
+function receitaPronta(id){return documentoPronto(id)}
+function documentoPronto(id){const r=docAss(id);if(!r)return;const p=pacDe(r.pacienteId),pr=r.tipo==='prontuario';
+ modal(pr?'Prontuário assinado':'Receita assinada',`<p>${pr?'Prontuário':'Receita'} de <b>${esc(p.nome)}</b>${pr?', consulta de '+fmtD(r.data)+',':''} ${pr?'assinado eletronicamente':'assinada digitalmente'} por <b>${esc(r.assinadoPor)}</b> e ${pr?'guardado no sistema':'guardada no prontuário'}.</p>
+  ${pr?'':`<div class="rec-prev">${esc(r.texto).replace(/\n/g,'<br>')}</div>`}
+  <p class="fraco">${pr?'O PDF fica nesta consulta, no histórico do paciente.':'Envie pelo WhatsApp do consultório ou salve o PDF.'}</p>`,
+  [{txt:'Fechar',cls:pr?'pri':''},{txt:'Abrir PDF',fn:()=>{abrirReceitaPdf(id);return false}},{txt:'Salvar PDF',fn:()=>{baixarReceita(id);return false}},{txt:'Enviar ao responsável',cls:pr?'':'pri',fn:()=>{enviarReceita(id)}}],{largo:true})}
+const nomeArqReceita=r=>((r.tipo==='prontuario'?'Prontuario ':'Receita ')+(pacDe(r.pacienteId)||{nome:''}).nome+' '+fmtD(r.data).replace(/\//g,'-')).normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^\w\- ]/g,'').trim().replace(/\s+/g,'-')+'.pdf';
+const arqReceita=r=>new File([bytesDoc(r)],nomeArqReceita(r),{type:'application/pdf'});
+function abrirReceitaPdf(id){const r=docAss(id);if(!r)return;const u=URL.createObjectURL(arqReceita(r));window.open(u,'_blank','noopener');setTimeout(()=>URL.revokeObjectURL(u),60000)}
+function baixarReceita(id){const r=docAss(id);if(!r)return;const f=arqReceita(r);const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000)}
+async function enviarReceita(id,ok){const r=docAss(id);if(!r)return;
+ if(r.tipo==='prontuario'&&ok!==true)return void modal('Enviar o prontuário ao responsável?',`<p>O PDF tem as anotações completas da consulta de <b>${esc((pacDe(r.pacienteId)||{}).nome)}</b>, que são dados de saúde. Envie só se o responsável pediu.</p>`,[{txt:'Cancelar',cls:'pri'},{txt:'Enviar',fn:()=>{enviarReceita(id,true)}}]);
+ const p=pacDe(r.pacienteId),resp=respPrincipal(p)||{},pr=r.tipo==='prontuario',nm=pr?'Prontuário assinado enviado':'Receita enviada';
+ const txt=pr?`Olá, ${primeiro(resp.nome)}! Segue o registro da consulta de ${primeiro(p.nome)} em ${fmtD(r.data)}, assinado eletronicamente por ${r.medico||r.assinadoPor}.`:`Olá, ${primeiro(resp.nome)}! Segue a receita de ${primeiro(p.nome)}, assinada digitalmente por ${r.medico||r.assinadoPor}.`;
+ const f=arqReceita(r);const reg=como=>{(r.envios=r.envios||[]).push({quando:new Date().toISOString(),por:usuario().nome,como});logar('Prontuário',nm+' ('+como+'): '+p.nome);salvar()};
+ if(matchMedia('(pointer:coarse)').matches&&navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f],title:f.name,text:txt});reg('compartilhar do sistema');toast('Documento compartilhado.','ok');return}catch(e){if(e&&e.name==='AbortError')return}}
  baixarReceita(id);
  if(S.exemplo||!digitos(resp.whats)){toast(S.exemplo?'Base de exemplo: o PDF foi salvo e o WhatsApp não é aberto.':'Responsável sem WhatsApp no cadastro. O PDF foi salvo no computador.','warn');return}
  const d=digitos(resp.whats);window.open('https://wa.me/'+(d.length===10||d.length===11?'55'+d:d)+'?text='+encodeURIComponent(txt),'_blank','noopener');reg('WhatsApp');
@@ -2201,14 +2277,18 @@ const TIMBRADO='/9j/4AAQSkZJRgABAQEAYABgAAD/2wBDAAkGBggGBQkIBwgKCQkKDRYODQwMDRoT
    "especial" = Receituário de Controle Especial, em 2 vias (1ª farmácia, 2ª paciente), com identificação do emitente,
    do comprador e do vendedor. Sem timbrado, a receita simples usa o cabeçalho padrão (logo + dados do médico). */
 const MODELOS_RECEITA={simples:'Receita simples (papel timbrado)',especial:'Receituário especial (controle especial, 2 vias)'};
-function pdfReceita({p,texto,cert,agora,c,modelo,endPac}){
+/* letras e sinais que a fonte do PDF não tem: os comuns viram o equivalente; o resto aparece como [U+código], nunca some em silêncio */
+const PDF_EQ={'≥':'>=','≤':'<=','≠':'<>','≈':'~','→':'->','←':'<-','↑':'(aumentado)','↓':'(diminuído)','−':'-','‑':'-','‐':'-','′':"'",'″':'"','√':'raiz','✓':'(ok)','✔':'(ok)','α':'alfa','β':'beta','γ':'gama','μ':'µ','Δ':'delta','½':'½','₂':'2','₃':'3','\t':'    ','\r':'','\u200b':'','\ufeff':'','\ufe0f':''};
+const pdfLimpo=s=>[...String(s).normalize('NFC')].map(ch=>{if(ch in PDF_EQ)return PDF_EQ[ch];const c=ch.codePointAt(0);if(c>=0x2000&&c<=0x200a||c===0x202f)return' ';return c===10||c===1||(c>=32&&c<127)||(c>=160&&c<256)||W1252[c]?ch:'[U+'+c.toString(16).toUpperCase().padStart(4,'0')+']'}).join('');
+function pdfReceita({p,texto,cert,agora,c,modelo,endPac,reg}){
+ texto=pdfLimpo(texto);const pron=modelo==='prontuario';
  const PW=595.28,PH=841.89,M=50,LG=PW-2*M;
  const dataBR=agora.toLocaleDateString('pt-BR'),horaBR=pad(agora.getHours())+':'+pad(agora.getMinutes());
  const nota=`Documento assinado digitalmente por ${cert.nome}${cert.cpf?', CPF '+cpfMasc(cert.cpf):''}, com certificado digital${cert.icp?' ICP-Brasil':''}, em ${dataBR} às ${horaBR}, conforme a MP 2.200-2/2001. Verificação: validar.iti.gov.br.`;
  const crmTxt=`CRM-${c.uf} ${c.crm}`;
  const tim=modelo==='simples'&&typeof TIMBRADO==='string'&&TIMBRADO?{w:1000,h:1419,d:atob(TIMBRADO)}:null;
- const logo=modelo==='simples'&&!tim?logoJpeg():null;
- const LH=16,TAM=11.5;
+ const logo=pron||(modelo==='simples'&&!tim)?logoJpeg():null;
+ const LH=pron?14:16,TAM=pron?10.5:11.5;
  const objs=[];const add=s=>{objs.push(s);return objs.length};
  const nCat=add(''),nPgs=add(''),nF1=add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>'),nF2=add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
  const img=o=>o?add(`<< /Type /XObject /Subtype /Image /Width ${o.w} /Height ${o.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${o.d.length} >>\nstream\n${o.d}\nendstream`):0;
@@ -2249,24 +2329,25 @@ function pdfReceita({p,texto,cert,agora,c,modelo,endPac}){
    if(ult)s+=assinatura(214);
    s+=notaDig(150,LG);return s}}
  else{
-  topo=PH-222;base=175;
+  topo=PH-(pron?192:222);base=175;
   desenha=(via,ult,pg,npg)=>{let s='';let lw=0;
    if(logo){const lh=52;lw=logo.w*lh/logo.h;s+=`q ${lw.toFixed(2)} 0 0 ${lh} ${M} ${PH-M-lh} cm /Im1 Do Q\n`}
    const dir=PW-M,ld=(y,tam,t,neg)=>tx(dir-larguraTxt(t,tam,neg),y,tam,t,neg);
    s+=ld(PH-M-12,13,c.medico,true)+ld(PH-M-27,9.5,`${crmTxt}${c.esp?' · '+c.esp:''}${c.rqe?' · RQE '+c.rqe:''}`);
    if(c.endereco)s+=ld(PH-M-40,9,c.endereco);if(c.telefone)s+=ld(PH-M-52,9,'Telefone: '+c.telefone);
    s+=linha(M,PH-M-64,PW-M,PH-M-64,1,'0.18 0.43 0.42');
-   s+=centro(PH-M-92,14,'RECEITUÁRIO',true);
-   s+=rot(M,PH-M-118,11,'Paciente:',p.nome+(p.nasc?' · '+idade(p.nasc):''));s+=tx(M,PH-M-134,10,'Data: '+dataBR);
-   if(npg>1)s+=ld(PH-M-134,9,`Página ${pg+1} de ${npg}`);
+   s+=centro(PH-M-92,14,pron?'REGISTRO DE PRONTUÁRIO':'RECEITUÁRIO',true);
+   if(pron){s+=tx(M,PH-M-116,9,quebrar(p.nome+' · consulta de '+fmtD(reg.data)+(reg.hora?' às '+reg.hora:''),9,LG-90)[0])+ld(PH-M-116,9,`Página ${pg+1} de ${npg}`)}
+   else{s+=rot(M,PH-M-118,11,'Paciente:',p.nome+(p.nasc?' · '+idade(p.nasc):''));s+=tx(M,PH-M-134,10,'Data: '+dataBR);
+   if(npg>1)s+=ld(PH-M-134,9,`Página ${pg+1} de ${npg}`)}
    if(ult)s+=assinatura(148);
    s+=linha(M,86,PW-M,86,.5,'0.8 0.8 0.8')+notaDig(74);return s}}
  const corpo=quebrar(texto,TAM,LG);const porPag=Math.max(1,Math.floor((topo-base)/LH)+1);
- const blocos=[];for(let i=0;i<corpo.length;i+=porPag)blocos.push(corpo.slice(i,i+porPag));if(!blocos.length)blocos.push([]);
+ const blocos=[];for(let i=0;i<corpo.length;i+=porPag){const b=corpo.slice(i,i+porPag);if(i+porPag<corpo.length&&b.length>1&&b[b.length-1][0]==='\x01'){b.pop();i--}blocos.push(b)}if(!blocos.length)blocos.push([]);
  const pgIds=[];
  vias.forEach(via=>blocos.forEach((linhas,i)=>{
   let s=desenha(via,i===blocos.length-1,i,blocos.length);
-  linhas.forEach((l,k)=>{if(l)s+=tx(M+(modelo==='especial'?8:0),topo-k*LH,TAM,l)});
+  linhas.forEach((l,k)=>{const ng=l[0]==='\x01';if(l)s+=tx(M+(modelo==='especial'?8:0),topo-k*LH,TAM,ng?l.slice(1):l,ng)});
   const nCont=add(`<< /Length ${s.length} >>\nstream\n${s}endstream`);
   const xo=[nImg?`/Im1 ${nImg} 0 R`:'',nTim?`/Im2 ${nTim} 0 R`:''].join(' ').trim();
   const nPg=add(`<< /Type /Page /Parent ${nPgs} 0 R /MediaBox [0 0 ${PW} ${PH}] /Resources << /Font << /F1 ${nF1} 0 R /F2 ${nF2} 0 R >>${xo?` /XObject << ${xo} >>`:''} >> /Contents ${nCont} 0 R${pgIds.length===0?` /Annots [${nWid} 0 R]`:''} >>`);
@@ -2277,7 +2358,7 @@ function pdfReceita({p,texto,cert,agora,c,modelo,endPac}){
  const tz=-agora.getTimezoneOffset(),tzs=(tz>=0?'+':'-')+pad(Math.floor(Math.abs(tz)/60))+"'"+pad(Math.abs(tz)%60)+"'";
  const dPdf='D:'+agora.getFullYear()+pad(agora.getMonth()+1)+pad(agora.getDate())+pad(agora.getHours())+pad(agora.getMinutes())+pad(agora.getSeconds())+tzs;
  const RES=16384;
- objs[nSig-1]=`<< /Type /Sig /Filter /Adobe.PPKLite /SubFilter /ETSI.CAdES.detached /ByteRange [0 0000000000 0000000000 0000000000] /Contents <${'0'.repeat(RES*2)}> /M (${dPdf}) /Name (${pdfTxt(cert.nome)}) /Reason (${modelo==='especial'?'Receituario de controle especial':'Receituario digital'}) /Location (${pdfTxt(c.cidade||'')}) >>`;
+ objs[nSig-1]=`<< /Type /Sig /Filter /Adobe.PPKLite /SubFilter /ETSI.CAdES.detached /ByteRange [0 0000000000 0000000000 0000000000] /Contents <${'0'.repeat(RES*2)}> /M (${dPdf}) /Name (${pdfTxt(cert.nome)}) /Reason (${pron?'Registro de prontuario':modelo==='especial'?'Receituario de controle especial':'Receituario digital'}) /Location (${pdfTxt(c.cidade||'')}) >>`;
  let out='%PDF-1.7\n%\xE2\xE3\xCF\xD3\n';const off=[];
  objs.forEach((o,i)=>{off.push(out.length);out+=`${i+1} 0 obj\n${o}\nendobj\n`});
  const xref=out.length;const idh=Array.from(crypto.getRandomValues(new Uint8Array(16)),x=>x.toString(16).padStart(2,'0')).join('');
@@ -2931,7 +3012,7 @@ function ehFantasma(col,x){if(!x||typeof x!=='object'||Array.isArray(x))return f
  return false}
 function limparFantasmas(){if(!S||S.exemplo)return 0;let n=0;
  (S.ags||[]).forEach(a=>{if(ehFantasma('ags',a))FANT.add(String(a.id))});
- for(const k of['pacientes','ags','mensagens','conversas','espera','receitas']){const arr=S[k];if(!Array.isArray(arr))continue;
+ for(const k of['pacientes','ags','mensagens','conversas','espera','receitas','prontAss']){const arr=S[k];if(!Array.isArray(arr))continue;
   for(let i=arr.length-1;i>=0;i--)if(ehFantasma(k,arr[i])){const key=k+'|'+itemId(arr[i]);fantK(key);try{SNAP.delete(key)}catch(e){}arr.splice(i,1);n++}}
  if(n)console.warn('Registros fictícios ignorados neste navegador:',n);return n}
 function linhasLocais(){const m=new Map();
@@ -2947,7 +3028,7 @@ function linhasLocais(){const m=new Map();
       (o que só um lado mudou vale; o histórico soma; nada é sobrescrito por cópia antiga);
    3) a base local e as marcas da sincronização são gravadas juntas;
    4) consulta, paciente e mensagem nunca são apagados por estarem faltando num navegador. */
-const NUNCA_APAGA=new Set(['ags','pacientes','mensagens','receitas','_obj']),SEM_BASE=new Set(['log','mensagens']);
+const NUNCA_APAGA=new Set(['ags','pacientes','mensagens','receitas','prontAss','_obj']),SEM_BASE=new Set(['log','mensagens']);
 let BASEJ=new Map(),UPDS=new Map();
 function marcar(k,obj,upd,json){const col=k.slice(0,k.indexOf('|')),j=json||JSON.stringify(obj);SNAP.set(k,hashTxt(j));
  if(!SEM_BASE.has(col))BASEJ.set(k,col==='pacientes'?JSON.stringify({...JSON.parse(j),registros:undefined}):j);
@@ -3040,7 +3121,7 @@ function nvAviso(){let d=document.getElementById('nv-aviso');if(!NV.erro){if(d)d
  if(!d){d=document.createElement('div');d.id='nv-aviso';document.body.appendChild(d)}
  d.textContent='⚠ Sem contato com a base online. A agenda desta tela pode estar desatualizada; o que você fizer sobe quando a conexão voltar.'}
 /* versão nova publicada: o sistema se atualiza sozinho quando ninguém está digitando nem com janela aberta */
-const BUILD='2026-12-22a';let _ultToque=Date.now();['pointerdown','keydown'].forEach(ev=>document.addEventListener(ev,()=>{_ultToque=Date.now()},true));
+const BUILD='2026-12-23a';let _ultToque=Date.now();['pointerdown','keydown'].forEach(ev=>document.addEventListener(ev,()=>{_ultToque=Date.now()},true));
 async function conferirVersao(){try{const r=await fetch('versao.txt?t='+Date.now(),{cache:'no-store'});if(!r.ok)return;const v=(await r.text()).trim();
  if(!/^[\w.-]{3,30}$/.test(v)||v===BUILD||sessionStorage.getItem('cons-versao')===v)return;
  if(document.querySelector('.mback')||digitando()||(SESSAO&&MEMBRO&&(NV.rodando||NV.sujo))||Date.now()-_ultToque<20000)return;
@@ -3057,7 +3138,7 @@ async function nuvemBaixarTudo(){const t0=await horaServidor();const rows=await 
  for(const r of rows){if(r.apagado)continue;if(r.col!=='_obj'&&ehFantasma(r.col,r.dados)){fantK(r.col+'|'+r.id);continue}
   if(r.col==='_obj')novo[r.id]=r.dados;else(novo[r.col]=novo[r.col]||[]).push(r.dados)}
  S=novo;
- for(const k of['pacientes','ags','espera','mensagens','conversas','usuarios','convenios','tipos','formas','log','receitas'])if(!Array.isArray(S[k]))S[k]=[];
+ for(const k of['pacientes','ags','espera','mensagens','conversas','usuarios','convenios','tipos','formas','log','receitas','prontAss'])if(!Array.isArray(S[k]))S[k]=[];
  for(const k of['config','slots','precos','whats','modelos'])if(!S[k])S[k]=k==='config'?configPadrao():{};
  S.log.sort((a,b)=>(b.quando||'').localeCompare(a.quando||''));
  {const U=new Map(rows.map(r=>[r.col+'|'+r.id,r.upd]));BASEJ=new Map();UPDS=new Map();for(const [k,r] of linhasLocais())marcar(k,r.obj,U.get(k))}NV.snapOk=true;migrar();NV.sujo=true;
@@ -3317,6 +3398,7 @@ const TUT_D={
  'altura (cm)':['Altura','Altura ou comprimento em centímetros.','Medida na consulta.','Alimenta as curvas de crescimento.','',''],
  'perimetro cefalico (cm)':['Perímetro cefálico','Medida da cabeça em centímetros.','Fita métrica, na consulta.','Mais importante nos primeiros 2 anos.','',''],
  'conduta / orientacoes':['Conduta','O que foi orientado à família.','Médica.','A prescrição de remédios vai no Receituário Digital, logo abaixo.','',''],
+ 'assinar eletronicamente':['Assinar eletronicamente','Assina o prontuário da consulta com o certificado digital da médica (ICP-Brasil, A1 ou A3) e guarda o PDF assinado.','Médica.','Escreva as anotações e clique: o sistema salva, o Windows mostra a lista de certificados e o token pede o PIN. No histórico, dá para assinar consultas anteriores registradas no sistema.','O sistema não altera nem apaga o PDF assinado. Se as anotações ou receitas da consulta mudarem, o sistema avisa para assinar de novo.','Usa o mesmo assinador do Receituário Digital.'],
  'receituario digital':['Receituário Digital','Receita digitada aqui e assinada com o certificado digital da médica (ICP-Brasil, A1 ou A3). O PDF assinado fica no prontuário e pode ser enviado ao responsável.','Médica.','Digite a prescrição e clique em Assinar digitalmente. O Windows mostra a lista de certificados; no token A3, o token pede o PIN. Depois, salve o PDF ou envie ao responsável.','A receita assinada não pode ser alterada nem apagada. Para corrigir, faça e assine outra.','Na primeira vez, o sistema pede os dados do cabeçalho (nome, CRM e UF) e, se faltar, mostra como instalar o Assinador do Consultório neste computador.'],
  'receitas assinadas':['Receitas assinadas','Todas as receitas assinadas digitalmente deste paciente, da mais recente para a mais antiga.','Receituário Digital.','Abra, salve ou envie de novo o PDF ao responsável.','',''],
  'retorno indicado':['Retorno indicado','Data em que a médica quer ver a criança de novo.','Médica.','Vira pendência para a secretária agendar 15 dias antes.','',''],

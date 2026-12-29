@@ -590,43 +590,56 @@ async function idbGet(k){try{const db=await idbAbrir();const v=await new Promise
 async function idbPut(k,o){const db=await idbAbrir();await new Promise((ok,er)=>{const t=db.transaction('estado','readwrite');const st=t.objectStore('estado');o===undefined?st.delete(k):st.put(o,k);t.oncomplete=ok;t.onerror=()=>er(t.error)});db.close()}
 async function idbChaves(){try{const db=await idbAbrir();const v=await new Promise(ok=>{const q=db.transaction('estado').objectStore('estado').getAllKeys();q.onsuccess=()=>ok(q.result);q.onerror=()=>ok([])});db.close();return v}catch(e){return[]}}
 
-/* ---------- Backup automático: todo dia às 20h, guardando os 3 arquivos mais recentes ----------
+/* ---------- Backup automático: todo dia às 20h, sempre no MESMO arquivo, que é substituído (decisão do Estevão, 29/12/2026) ----------
+   Pasta: "Backup-Sistema-Juliana", dentro da pasta da Dra. Juliana no OneDrive do Estevão. Sem aviso de pasta no Painel (a pedido dele):
+   a situação fica em Registro e backup, e o navegador é reconectado à pasta no primeiro clique. Falha de gravação continua avisando.
    O arquivo vai para a pasta escolhida pelo Estevão (Registro e backup). O navegador só grava em pasta que o usuário escolheu;
    por isso a pasta é escolhida uma vez e fica lembrada. Se o sistema estiver fechado às 20h, o backup é feito assim que ele for aberto.
    Se a pasta não estiver disponível (o navegador pede para liberar de novo depois de reiniciado), a cópia vai para dentro do próprio navegador
    e o Painel avisa o Estevão para reconectar a pasta. Na versão publicada, o backup diário passa a ser também do servidor. */
-const BKP_HORA=20,BKP_MANTER=3,BKP_PREFIXO='backup-consultorio-';
+const BKP_HORA=20,BKP_NOME='backup-consultorio.json',BKP_ANTES='backup-consultorio-antes-da-troca.json',BKP_PASTA='Backup-Sistema-Juliana',
+ BKP_CAMINHO='OneDrive\\ESTEVÃO\\JESIEL\\PESSOAL\\dra-juliana-lacerda\\'+BKP_PASTA;
 let BKP={info:null,pasta:null,perm:null,rodando:false};
 function bkpPrevisto(){const d=new Date();const p=new Date(d.getFullYear(),d.getMonth(),d.getDate(),BKP_HORA,0,0);if(d<p)p.setDate(p.getDate()-1);return p}
 function bkpPendente(){return S&&!S.exemplo&&(!BKP.info||!BKP.info.ultimo||new Date(BKP.info.ultimo)<bkpPrevisto())}
 async function bkpCarregar(){BKP.info=await idbGet('backupInfo')||{};BKP.pasta=await idbGet('pastaBackup')||null;
  BKP.perm=BKP.pasta&&BKP.pasta.queryPermission?await BKP.pasta.queryPermission({mode:'readwrite'}).catch(()=>'prompt'):null}
-const bkpNome=()=>{const d=new Date();return BKP_PREFIXO+ymd(d)+'-'+pad(d.getHours())+pad(d.getMinutes())+'.json'};
-async function fazerBackup(manual){if(BKP.rodando||!S)return;if(S.exemplo&&!manual)return;if(!pode('prontuario'))return;BKP.rodando=true;
- const nome=bkpNome();let onde='',erro='';
+const bkpTexto=()=>JSON.stringify({sistema:'agenda-consultorio',geradoEm:new Date().toISOString(),por:UI.usuarioId?usuario().nome:'Sistema',S});
+/* cópia da base atual antes de ela ser trocada (restaurar, baixar da nuvem): fica só no navegador, para não substituir o backup bom da pasta */
+async function guardarAntesDaTroca(){await gravarAgora();await idbPut('bkp|'+BKP_ANTES,bkpTexto())}
+async function fazerBackup(manual){if(BKP.rodando||!S)return;if(S.exemplo){if(manual)toast('Base de exemplo: não há backup a fazer.','warn');return}if(!pode('prontuario'))return;
+ if(!manual&&BKP.info&&BKP.info.erroEm&&Date.now()-new Date(BKP.info.erroEm)<36e5)return;/* falhou há pouco: tenta de novo em 1 hora */
+ BKP.rodando=true;
+ const nome=BKP_NOME;let onde='',erro='';
  try{await gravarAgora();
-  const txt=JSON.stringify({sistema:'agenda-consultorio',geradoEm:new Date().toISOString(),por:UI.usuarioId?usuario().nome:'Sistema',S});
+  const txt=bkpTexto();
   if(BKP.pasta){if(BKP.perm!=='granted'&&manual&&BKP.pasta.requestPermission)BKP.perm=await BKP.pasta.requestPermission({mode:'readwrite'}).catch(()=>'denied');
-   if(BKP.perm==='granted'){const fh=await BKP.pasta.getFileHandle(nome,{create:true});const w=await fh.createWritable();await w.write(new Blob([txt],{type:'application/json'}));await w.close();
-    const nomes=[];for await(const [n,h] of BKP.pasta.entries())if(h.kind==='file'&&n.startsWith(BKP_PREFIXO)&&n.endsWith('.json'))nomes.push(n);
-    nomes.sort().reverse().slice(BKP_MANTER).forEach(n=>BKP.pasta.removeEntry(n).catch(()=>{}));onde='pasta '+BKP.pasta.name}}
-  if(!onde){/* reserva: cópia dentro do navegador, também só as 3 últimas */
-   await idbPut('bkp|'+nome,txt);const ks=(await idbChaves()).filter(k=>String(k).startsWith('bkp|')).sort().reverse();for(const k of ks.slice(BKP_MANTER))await idbPut(k,undefined);
+   if(BKP.perm==='granted'){const fh=await BKP.pasta.getFileHandle(nome,{create:true});const blob=new Blob([txt],{type:'application/json'});const antes=(await fh.getFile()).size;
+    if(blob.size<antes*0.5)throw new Error('a base atual tem menos da metade do tamanho do último backup; o arquivo anterior foi mantido');
+    /* o navegador grava em arquivo temporário e só troca no close(): se cair no meio, o backup anterior continua inteiro */
+    const w=await fh.createWritable();await w.write(blob);await w.close();onde='pasta '+BKP.pasta.name}}
+  if(!onde){/* reserva: uma cópia só, dentro do navegador */
+   await idbPut('bkp|'+nome,txt);for(const k of(await idbChaves()).filter(k=>String(k).startsWith('bkp|')&&k!=='bkp|'+nome&&k!=='bkp|'+BKP_ANTES))await idbPut(k,undefined);
    onde='navegador';erro=BKP.pasta?'pasta de backup sem permissão: reconecte':'pasta de backup ainda não escolhida'}
-  BKP.info={...BKP.info,ultimo:new Date().toISOString(),arquivo:nome,onde,erro,tamanho:txt.length,hist:[{em:new Date().toISOString(),arquivo:nome,onde},...((BKP.info&&BKP.info.hist)||[])].slice(0,10)};
+  BKP.info={...BKP.info,ultimo:new Date().toISOString(),erroEm:null,arquivo:nome,onde,erro,tamanho:txt.length,hist:[{em:new Date().toISOString(),arquivo:nome,onde},...((BKP.info&&BKP.info.hist)||[])].slice(0,10)};
   await idbPut('backupInfo',BKP.info);logar('Backup',(manual?'Backup manual: ':'Backup automático: ')+nome+' ('+onde+')'+(erro?' · '+erro:''));
-  if(manual||erro)toast('Backup feito'+(onde==='navegador'?' dentro do navegador':' na '+onde)+'.'+(erro?' Atenção: '+erro+'.':''),erro?'warn':'ok');
+  if(manual)toast('Backup feito'+(onde==='navegador'?' dentro do navegador':' na '+onde)+'.'+(erro?' Atenção: '+erro+'.':''),erro?'warn':'ok');
  }catch(e){BKP.info={...BKP.info,erroEm:new Date().toISOString(),erro:'falhou: '+e.message};await idbPut('backupInfo',BKP.info).catch(()=>{});toast('Backup não concluído: '+e.message,'bad')}
  BKP.rodando=false;if(S)render()}
 async function escolherPastaBackup(){if(!window.showDirectoryPicker)return toast('Este navegador não permite escolher pasta. Use o Google Chrome ou o Edge atualizados.','warn');
- try{const h=await window.showDirectoryPicker({id:'backup-consultorio',mode:'readwrite'});BKP.pasta=h;BKP.perm=await h.requestPermission({mode:'readwrite'});await idbPut('pastaBackup',h);
-  logar('Backup','Pasta de backup escolhida: '+h.name);toast('Pasta de backup: '+h.name+'.','ok');render()}catch(e){if(e.name!=='AbortError')toast('Não foi possível usar a pasta: '+e.message,'bad')}}
+ try{const h=await window.showDirectoryPicker({id:'backup-consultorio',mode:'readwrite'});
+  if(h.name!==BKP_PASTA)return toast('A pasta de backup é a "'+BKP_PASTA+'", em '+BKP_CAMINHO+'. Escolha essa pasta.','warn');BKP.pasta=h;BKP.perm=await h.requestPermission({mode:'readwrite'});await idbPut('pastaBackup',h);
+  logar('Backup','Pasta de backup escolhida: '+h.name);if(BKP.perm==='granted')await fazerBackup(true);render()}catch(e){if(e.name!=='AbortError')toast('Não foi possível usar a pasta: '+e.message,'bad')}}
 async function reconectarPasta(){if(!BKP.pasta)return escolherPastaBackup();BKP.perm=await BKP.pasta.requestPermission({mode:'readwrite'}).catch(()=>'denied');
  if(BKP.perm==='granted'){toast('Pasta de backup reconectada.','ok');if(BKP.info&&BKP.info.onde==='navegador'||bkpPendente())fazerBackup(true);else render()}else toast('A pasta não foi liberada.','warn')}
+/* depois de reabrir, o navegador exige um clique para voltar a gravar na pasta: pede no primeiro clique do Estevão, uma vez por abertura */
+document.addEventListener('click',async()=>{if(BKP.pediu||!S||S.exemplo||!BKP.pasta||BKP.perm!=='prompt'||(typeof ONLINE!=='undefined'&&ONLINE&&!NV.pronto)||!ehAdmin())return;
+ BKP.pediu=true;BKP.perm=await BKP.pasta.requestPermission({mode:'readwrite'}).catch(()=>'prompt');
+ if(BKP.perm==='granted'&&((BKP.info&&BKP.info.onde==='navegador')||bkpPendente()))fazerBackup(false)});
 function restaurarBackup(file){if(!file)return;const fr=new FileReader();fr.onload=ev=>{let o;try{o=JSON.parse(ev.target.result)}catch(e){return toast('Arquivo inválido.','bad')}
  const x=o&&o.S;if(!x||!Array.isArray(x.pacientes)||!Array.isArray(x.ags)||x.versao!==VERSAO)return toast('Este arquivo não é um backup deste sistema (ou é de outra versão).','bad');
- confirmar('Restaurar backup',`Substituir <b>toda a base atual</b> pelo backup de <b>${fmtD(diaLocal(o.geradoEm))} ${fmtDH(o.geradoEm).slice(6)}</b> (${x.pacientes.length} pacientes, ${x.ags.length} consultas)?<br><br>Antes, o sistema faz um backup da base atual, para poder voltar atrás.`,'Restaurar',async()=>{
-  await fazerBackup(true);const u=UI.usuarioId;S=x;migrar();UI.usuarioId=u;logar('Backup','Base restaurada do backup de '+fmtD(diaLocal(o.geradoEm))+' ('+file.name+')');await gravarAgora();render();toast('Backup restaurado.','ok')})};fr.readAsText(file)}
+ confirmar('Restaurar backup',`Substituir <b>toda a base atual</b> pelo backup de <b>${fmtD(diaLocal(o.geradoEm))} ${fmtDH(o.geradoEm).slice(6)}</b> (${x.pacientes.length} pacientes, ${x.ags.length} consultas)?<br><br>Antes, o sistema guarda uma cópia da base atual dentro do navegador, para poder voltar atrás.`,'Restaurar',async()=>{
+  try{await guardarAntesDaTroca()}catch(e){return toast('Nada foi restaurado: não consegui guardar a base atual ('+e.message+').','bad')}const u=UI.usuarioId;S=x;migrar();UI.usuarioId=u;logar('Backup','Base restaurada do backup de '+fmtD(diaLocal(o.geradoEm))+' ('+file.name+')');await gravarAgora();render();toast('Backup restaurado.','ok')})};fr.readAsText(file)}
 async function baixarBackupNavegador(k){const txt=await idbGet(k);if(!txt)return;const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type:'application/json'}));a.download=k.slice(4);a.click()}
 /* confere a cada minuto se já passou das 20h e o backup do dia ainda não foi feito */
 setInterval(()=>{if(bkpPendente())fazerBackup(false)},60e3);
@@ -1022,8 +1035,7 @@ function verificar(){
  if(an.length)add('fazer','Aniversariantes','off',`<b>${an.length} aniversariante(s)</b> sem mensagem de parabéns: ${an.slice(0,4).map(x=>esc(primeiro(x.p.nome))).join(', ')}${an.length>4?'…':''}`,[['Abrir lista',`UI.tab.central='aniv';ir('painel')`]]);
  /* backup: só o Estevão (Acesso Total) vê e resolve */
  if(ehAdmin()&&!S.exemplo){const bi=BKP.info||{};
-  if(!BKP.pasta)add('fazer','Backup','warn','Pasta de backup ainda não escolhida: o backup diário das 20h está ficando só dentro do navegador.',[['Escolher pasta','escolherPastaBackup()']]);
-  else if(BKP.perm!=='granted')add('fazer','Backup','warn',`O navegador pede para liberar de novo a pasta de backup <b>${esc(BKP.pasta.name)}</b>${bi.onde==='navegador'?' (último backup ficou só no navegador)':''}.`,[['Reconectar pasta','reconectarPasta()']]);
+
   if(bi.erroEm&&(!bi.ultimo||bi.erroEm>bi.ultimo))add('fazer','Backup','bad','O último backup falhou: '+esc(bi.erro||'')+'.',[['Tentar agora','fazerBackup(true)']])}
  /* corrigir ou completar: só configuração. Os dados que faltam no cadastro aparecem quando a secretária busca ou seleciona o paciente para agendar. */
  if(!Object.keys(S.precos).length)add('corrigir','Configuração','off','Tabela de preços ainda não carregada: o valor é digitado em cada agendamento.',[edita('cadastros')?['Abrir tabela',`UI.tab.cadastros='precos';ir('cadastros')`]:null]);
@@ -2942,13 +2954,13 @@ function vUsuarios(v){
 function cardBackup(){const bi=BKP.info||{};const ok=BKP.pasta&&BKP.perm==='granted';
  setTimeout(async()=>{const el=document.getElementById('bkp-nav');if(!el)return;const ks=(await idbChaves()).filter(k=>String(k).startsWith('bkp|')).sort().reverse();
   el.innerHTML=ks.length?'Cópias guardadas dentro do navegador (reserva): '+ks.map(k=>`<a href="#" onclick="baixarBackupNavegador('${k}');return false">${esc(k.slice(4))}</a>`).join(' · '):''},0);
- return `<div class="card mt"><div class="cab" style="margin-bottom:8px"><div><h3 style="margin:0">Backup da base</h3><p>Automático todo dia às ${BKP_HORA}h, guardando os ${BKP_MANTER} arquivos mais recentes (os mais antigos são apagados sozinhos). Se o sistema estiver fechado às ${BKP_HORA}h, o backup é feito assim que ele for aberto.</p></div>
+ return `<div class="card mt"><div class="cab" style="margin-bottom:8px"><div><h3 style="margin:0">Backup da base</h3><p>Automático todo dia às ${BKP_HORA}h, sempre no mesmo arquivo (<b>${BKP_NOME}</b>), que é substituído pelo mais recente. Se o sistema estiver fechado às ${BKP_HORA}h, o backup é feito assim que ele for aberto.</p></div>
   <div class="acoes"><button class="btn" onclick="escolherPastaBackup()">${BKP.pasta?'Trocar pasta':'Escolher pasta'}</button>${BKP.pasta&&!ok?'<button class="btn pri" onclick="reconectarPasta()">Reconectar pasta</button>':''}<button class="btn" onclick="fazerBackup(true)">Fazer backup agora</button><label class="btn" style="cursor:pointer">Restaurar de um arquivo<input type="file" accept=".json" style="display:none" onchange="restaurarBackup(this.files[0]);this.value=''"></label></div></div>
-  <dl class="dl"><dt>Pasta</dt><dd>${BKP.pasta?`<b>${esc(BKP.pasta.name)}</b> ${ok?'<span class="chip ok">conectada</span>':'<span class="chip warn">precisa reconectar</span>'}`:'<span class="chip warn">não escolhida</span> · sugestão: C:\\Users\\Estevão Abdanur\\Carga-Juliana\\Backups'}</dd>
+  <dl class="dl"><dt>Pasta</dt><dd>${BKP.pasta?`<b>${esc(BKP.pasta.name)}</b> ${ok?'<span class="chip ok">conectada</span>':'<span class="chip warn">precisa reconectar</span>'}`:'<span class="chip warn">não escolhida</span> · escolha: '+esc(BKP_CAMINHO)}</dd>
   <dt>Último backup</dt><dd>${bi.ultimo?`${fmtD(diaLocal(bi.ultimo))} às ${fmtDH(bi.ultimo).slice(6)} · ${esc(bi.arquivo)} · ${bi.onde==='navegador'?'<span class="chip warn">só no navegador</span>':'na pasta'} · ${(bi.tamanho/1048576).toFixed(1).replace('.',',')} MB`:'ainda não feito'}</dd>
   <dt>Próximo</dt><dd>${(()=>{const p=bkpPrevisto();p.setDate(p.getDate()+(bkpPendente()?0:1));return fmtD(ymd(p))+' às '+BKP_HORA+'h'+(bkpPendente()?' (pendente: é feito em instantes)':'')})()}</dd></dl>
   <p class="fraco" id="bkp-nav"></p>
-  <p class="fraco">O arquivo tem todos os dados, inclusive prontuários: guarde a pasta só neste computador e não envie o arquivo a ninguém. Para voltar a um backup, use Restaurar: antes de substituir, o sistema faz um backup da base atual.</p></div>`}
+  <p class="fraco">O arquivo tem todos os dados, inclusive prontuários: a pasta fica no OneDrive do Estevão; não a compartilhe nem envie o arquivo a ninguém. Para voltar a um backup, use Restaurar: antes, o sistema guarda a base atual dentro do navegador.</p></div>`}
 function exportarLog(){if(!window.XLSX)return toast('Biblioteca de Excel não carregou (sem internet?).','warn');
  const rows=S.log.map(x=>({'Data':fmtD(diaLocal(x.quando)),'Hora':fmtDH(x.quando).slice(6),'Usuário':x.nome,'Perfil':PERFIS_NOME[x.perfil]||'','Área':x.acao,'O que foi feito':x.detalhe}));
  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rows),'Alteracoes');XLSX.writeFile(wb,'registro-de-alteracoes.xlsx')}
@@ -3122,7 +3134,7 @@ function nvAviso(){let d=document.getElementById('nv-aviso');if(!NV.erro){if(d)d
  if(!d){d=document.createElement('div');d.id='nv-aviso';document.body.appendChild(d)}
  d.textContent='⚠ Sem contato com a base online. A agenda desta tela pode estar desatualizada; o que você fizer sobe quando a conexão voltar.'}
 /* versão nova publicada: o sistema se atualiza sozinho quando ninguém está digitando nem com janela aberta */
-const BUILD='2026-12-28a';let _ultToque=Date.now();['pointerdown','keydown'].forEach(ev=>document.addEventListener(ev,()=>{_ultToque=Date.now()},true));
+const BUILD='2026-12-29a';let _ultToque=Date.now();['pointerdown','keydown'].forEach(ev=>document.addEventListener(ev,()=>{_ultToque=Date.now()},true));
 async function conferirVersao(){try{const r=await fetch('versao.txt?t='+Date.now(),{cache:'no-store'});if(!r.ok)return;const v=(await r.text()).trim();
  if(!/^[\w.-]{3,30}$/.test(v)||v===BUILD||sessionStorage.getItem('cons-versao')===v)return;
  if(document.querySelector('.mback')||digitando()||(SESSAO&&MEMBRO&&(NV.rodando||NV.sujo))||Date.now()-_ultToque<20000)return;
@@ -3133,7 +3145,7 @@ let _tNuvem=null;function nuvemAgendar(){if(!ONLINE)return;NV.sujo=true;if(!SESS
 /* primeira carga deste navegador: a base vem inteira da nuvem */
 async function nuvemBaixarTudo(){const t0=await horaServidor();const rows=await nuvemLer(null,'Baixando a base online…');
  const vivos=rows.filter(r=>!r.apagado);if(!vivos.length)return false;
- if(S&&!S.exemplo){try{await fazerBackup(true)}catch(e){}}
+ if(S&&!S.exemplo){try{await guardarAntesDaTroca()}catch(e){}}
  const novo={versao:VERSAO,exemplo:false,salvoEm:null};SNAP=new Map();NV.ultUpd=null;
  NV.ultUpd=t0;rows.forEach(r=>{if(r.col==='ags'&&!r.apagado&&ehFantasma('ags',r.dados))FANT.add(String(r.id))});
  for(const r of rows){if(r.apagado)continue;if(r.col!=='_obj'&&ehFantasma(r.col,r.dados)){fantK(r.col+'|'+r.id);continue}
